@@ -165,6 +165,47 @@ npm run build
 - [REST API & RBAC Reference](docs/API_REFERENCE.md)
 - [Docker & Compose Guide](docker/README.md)
 
+## Database ER Diagram (26 Normalized Tables)
+
+> Full column definitions, indexes, and constraints are documented in [docs/DATABASE_SCHEMA.md](docs/DATABASE_SCHEMA.md) and defined in [V1__init_schema.sql](backend/src/main/resources/db/migration/V1__init_schema.sql).
+
+```mermaid
+erDiagram
+    users ||--o{ user_roles : grants
+    roles ||--o{ user_roles : assigned_to
+    users ||--o{ refresh_tokens : holds
+    users ||--o{ password_reset_tokens : requests
+    users ||--o| employees : linked_profile
+    departments ||--o{ employees : contains
+    designations ||--o{ employees : assigns
+    employees ||--o{ departments : manages
+    employees ||--o{ attendance : logs
+    employees ||--o{ leaves : applies
+    employees ||--o{ leaves : approves
+    employees ||--o{ salary_components : configures
+    employees ||--o{ payroll : earns
+    users ||--o{ payroll : processes
+    suppliers ||--o{ products : supplies
+    suppliers ||--o{ purchase_orders : fulfills
+    users ||--o{ purchase_orders : creates
+    purchase_orders ||--o{ purchase_order_items : itemizes
+    products ||--o{ purchase_order_items : ordered_in
+    products ||--o{ inventory_transactions : tracks
+    users ||--o{ inventory_transactions : adjusts
+    employees ||--o{ projects : manages
+    projects ||--o{ project_members : staffs
+    employees ||--o{ project_members : joins
+    projects ||--o{ project_tasks : breaks_down
+    employees ||--o{ project_tasks : assigned_to
+    projects ||--o{ invoices : bills
+    invoices ||--o{ invoice_items : details
+    invoices ||--o{ payments : receives
+    users ||--o{ payments : records
+    users ||--o{ financial_transactions : records
+    users ||--o{ notifications : receives
+    users ||--o{ audit_logs : triggers
+```
+
 ## Implementation Checklist
 - [x] **Phase 1:** Project architecture, folder structure, backend & frontend base setup
 - [x] **Phase 2:** MySQL database design & configuration
