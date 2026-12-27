@@ -1,0 +1,17 @@
+.git
+.env
+.env.*
+!.env.example
+.DS_Store
+.idea
+.vscode
+backend/target
+frontend/node_modules
+frontend/dist
+frontend/.vite
+logs
+tmp
+uploads
+mysql-data
+redis-data
+*.log
