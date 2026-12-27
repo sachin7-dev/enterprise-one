@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import { Building, Pencil, Plus, Trash2, UserMinus } from 'lucide-react';
 import { employeeApi } from '../api/employeeApi';
+import ConfirmDialog from '../components/common/ConfirmDialog';
 import DataTable from '../components/common/DataTable';
 import ErrorAlert from '../components/common/ErrorAlert';
 import { SelectField, TextareaField, TextField } from '../components/common/FormFields';
@@ -9,6 +10,7 @@ import PageHeader from '../components/common/PageHeader';
 import SearchFilterBar from '../components/common/SearchFilterBar';
 import StatusBadge from '../components/common/StatusBadge';
 import { useAuth } from '../context/AuthContext';
+import { useToast } from '../context/ToastContext';
 import { formatCurrency, statusToVariant } from '../utils/formatters';
 
 const STATUS_OPTIONS = [
@@ -36,7 +38,10 @@ const EMPTY_EMP = {
 
 export default function EmployeesPage() {
   const { hasAnyRole } = useAuth();
+  const { showToast } = useToast();
   const canManage = hasAnyRole('ADMIN', 'HR');
+  const [confirmState, setConfirmState] = useState(null);
+  const [confirming, setConfirming] = useState(false);
 
   const [tab, setTab] = useState('employees');
   const [departments, setDepartments] = useState([]);
@@ -190,6 +195,7 @@ export default function EmployeesPage() {
       await employeeApi.resignEmployee(resignTarget.id, resignDate);
       setResignTarget(null);
       setResignDate('');
+      showToast('Resignation recorded.');
       await Promise.all([loadEmployees(), loadReferenceData()]);
     } catch (err) {
       setError(err.message);
@@ -198,14 +204,33 @@ export default function EmployeesPage() {
     }
   };
 
-  const handleDeleteEmployee = async (emp) => {
+  const confirmAction = async () => {
+    if (!confirmState?.action) return;
+    setConfirming(true);
     setError('');
     try {
-      await employeeApi.deleteEmployee(emp.id);
-      await Promise.all([loadEmployees(), loadReferenceData()]);
+      await confirmState.action();
+      if (confirmState.toast) showToast(confirmState.toast);
+      setConfirmState(null);
     } catch (err) {
       setError(err.message);
+      setConfirmState(null);
+    } finally {
+      setConfirming(false);
     }
+  };
+
+  const requestDeleteEmployee = (emp) => {
+    setConfirmState({
+      title: 'Delete Employee Record',
+      message: `Permanently delete employee ${emp.fullName} (${emp.employeeCode})? This cannot be undone.`,
+      confirmLabel: 'Delete Employee',
+      toast: `Deleted employee ${emp.fullName}.`,
+      action: async () => {
+        await employeeApi.deleteEmployee(emp.id);
+        await Promise.all([loadEmployees(), loadReferenceData()]);
+      },
+    });
   };
 
   const saveDepartment = async (e) => {
@@ -226,6 +251,7 @@ export default function EmployeesPage() {
         await employeeApi.createDepartment(payload);
       }
       setDeptModalOpen(false);
+      showToast(editingDept ? 'Department updated.' : 'Department created.');
       await loadReferenceData();
     } catch (err) {
       setError(err.message);
@@ -234,14 +260,17 @@ export default function EmployeesPage() {
     }
   };
 
-  const deleteDepartment = async (id) => {
-    setError('');
-    try {
-      await employeeApi.deleteDepartment(id);
-      await loadReferenceData();
-    } catch (err) {
-      setError(err.message);
-    }
+  const requestDeleteDepartment = (dept) => {
+    setConfirmState({
+      title: 'Delete Department',
+      message: `Delete department "${dept.name}" (${dept.code})?`,
+      confirmLabel: 'Delete Department',
+      toast: `Deleted department ${dept.name}.`,
+      action: async () => {
+        await employeeApi.deleteDepartment(dept.id);
+        await loadReferenceData();
+      },
+    });
   };
 
   const saveDesignation = async (e) => {
@@ -256,6 +285,7 @@ export default function EmployeesPage() {
         await employeeApi.createDesignation(payload);
       }
       setDesigModalOpen(false);
+      showToast(editingDesig ? 'Designation updated.' : 'Designation created.');
       await loadReferenceData();
     } catch (err) {
       setError(err.message);
@@ -264,14 +294,17 @@ export default function EmployeesPage() {
     }
   };
 
-  const deleteDesignation = async (id) => {
-    setError('');
-    try {
-      await employeeApi.deleteDesignation(id);
-      await loadReferenceData();
-    } catch (err) {
-      setError(err.message);
-    }
+  const requestDeleteDesignation = (desig) => {
+    setConfirmState({
+      title: 'Delete Designation',
+      message: `Delete designation "${desig.title}" (${desig.code})?`,
+      confirmLabel: 'Delete Designation',
+      toast: `Deleted designation ${desig.title}.`,
+      action: async () => {
+        await employeeApi.deleteDesignation(desig.id);
+        await loadReferenceData();
+      },
+    });
   };
 
   const employeeColumns = [
@@ -280,7 +313,7 @@ export default function EmployeesPage() {
     { key: 'workEmail', label: 'Work Email' },
     { key: 'departmentName', label: 'Department' },
     { key: 'designationTitle', label: 'Designation' },
-    { key: 'baseSalary', label: 'Base Salary', render: (r) => formatCurrency(r.baseSalary) },
+    { key: 'baseSalary', label: 'Base Salary', align: 'right', render: (r) => formatCurrency(r.baseSalary) },
     {
       key: 'employmentStatus',
       label: 'Status',
@@ -318,7 +351,7 @@ export default function EmployeesPage() {
                 )}
                 <button
                   type="button"
-                  onClick={() => handleDeleteEmployee(r)}
+                  onClick={() => requestDeleteEmployee(r)}
                   aria-label={`Delete employee ${r.fullName}`}
                   title="Delete employee"
                   className="rounded p-1.5 text-slate-500 hover:bg-rose-50 hover:text-rose-600 dark:hover:bg-slate-800"
@@ -503,7 +536,7 @@ export default function EmployeesPage() {
                         <button
                           type="button"
                           aria-label={`Delete department ${r.name}`}
-                          onClick={() => deleteDepartment(r.id)}
+                          onClick={() => requestDeleteDepartment(r)}
                           className="rounded p-1.5 text-slate-500 hover:bg-rose-50 hover:text-rose-600 dark:hover:bg-slate-800"
                         >
                           <Trash2 className="h-4 w-4" />
@@ -558,7 +591,7 @@ export default function EmployeesPage() {
                         <button
                           type="button"
                           aria-label={`Delete designation ${r.title}`}
-                          onClick={() => deleteDesignation(r.id)}
+                          onClick={() => requestDeleteDesignation(r)}
                           className="rounded p-1.5 text-slate-500 hover:bg-rose-50 hover:text-rose-600 dark:hover:bg-slate-800"
                         >
                           <Trash2 className="h-4 w-4" />
@@ -654,6 +687,16 @@ export default function EmployeesPage() {
           </div>
         </form>
       </Modal>
+
+      <ConfirmDialog
+        isOpen={Boolean(confirmState)}
+        onClose={() => setConfirmState(null)}
+        onConfirm={confirmAction}
+        title={confirmState?.title}
+        message={confirmState?.message}
+        confirmLabel={confirmState?.confirmLabel}
+        loading={confirming}
+      />
     </div>
   );
 }

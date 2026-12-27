@@ -2,6 +2,7 @@ import { describe, expect, it, vi, beforeEach } from 'vitest';
 import { render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import DataTable from '../components/common/DataTable';
+import { ToastProvider } from '../context/ToastContext';
 import AnalyticsPage from '../pages/AnalyticsPage';
 import SecurityPage from '../pages/SecurityPage';
 import { analyticsApi } from '../api/analyticsApi';
@@ -146,5 +147,33 @@ describe('DataTable, AnalyticsPage & SecurityPage', () => {
         accountLocked: false,
       });
     });
+  });
+
+  it('requires confirmation before revoking an active session and shows a toast', async () => {
+    const user = userEvent.setup();
+    authApi.listSessions.mockResolvedValue({
+      data: [{ id: 42, deviceInfo: 'Chrome Mac', ipAddress: '127.0.0.1', expiresAt: '2026-12-30T12:00:00Z' }],
+    });
+    authApi.revokeSession.mockResolvedValue({ data: {} });
+
+    render(
+      <ToastProvider>
+        <SecurityPage />
+      </ToastProvider>
+    );
+
+    await waitFor(() => {
+      expect(screen.getByRole('button', { name: 'Revoke session 42' })).toBeInTheDocument();
+    });
+
+    await user.click(screen.getByRole('button', { name: 'Revoke session 42' }));
+    expect(screen.getByRole('dialog')).toBeInTheDocument();
+    expect(authApi.revokeSession).not.toHaveBeenCalled();
+
+    await user.click(screen.getByRole('button', { name: 'Revoke Session' }));
+    await waitFor(() => {
+      expect(authApi.revokeSession).toHaveBeenCalledWith(42);
+    });
+    expect(screen.getByText('Session #42 revoked.')).toBeInTheDocument();
   });
 });

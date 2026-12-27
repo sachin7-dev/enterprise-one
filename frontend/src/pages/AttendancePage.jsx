@@ -3,6 +3,7 @@ import { CalendarPlus, Check, Clock, LogIn, LogOut, X } from 'lucide-react';
 import { attendanceApi } from '../api/attendanceApi';
 import { employeeApi } from '../api/employeeApi';
 import Card from '../components/common/Card';
+import ConfirmDialog from '../components/common/ConfirmDialog';
 import DataTable from '../components/common/DataTable';
 import ErrorAlert from '../components/common/ErrorAlert';
 import { SelectField, TextareaField, TextField } from '../components/common/FormFields';
@@ -11,12 +12,16 @@ import PageHeader from '../components/common/PageHeader';
 import SearchFilterBar from '../components/common/SearchFilterBar';
 import StatusBadge from '../components/common/StatusBadge';
 import { useAuth } from '../context/AuthContext';
+import { useToast } from '../context/ToastContext';
 import { formatTimestamp, statusToVariant } from '../utils/formatters';
 
 export default function AttendancePage() {
   const { user, hasAnyRole } = useAuth();
+  const { showToast } = useToast();
   const canReview = hasAnyRole('ADMIN', 'HR', 'MANAGER');
   const canManualRecord = hasAnyRole('ADMIN', 'HR');
+  const [confirmLeave, setConfirmLeave] = useState(null);
+  const [confirming, setConfirming] = useState(false);
 
   const [tab, setTab] = useState('attendance');
   const [employees, setEmployees] = useState([]);
@@ -173,19 +178,27 @@ export default function AttendancePage() {
         approved,
         reviewerComment: approved ? 'Approved' : 'Rejected',
       });
+      showToast(approved ? 'Leave request approved.' : 'Leave request rejected.', approved ? 'success' : 'info');
       loadLeaves();
     } catch (err) {
       setError(err.message);
     }
   };
 
-  const handleCancelLeave = async (leaveId) => {
+  const confirmCancelLeave = async () => {
+    if (!confirmLeave) return;
+    setConfirming(true);
     setError('');
     try {
-      await attendanceApi.cancelLeave(leaveId);
+      await attendanceApi.cancelLeave(confirmLeave.id);
+      showToast('Leave request cancelled.', 'info');
+      setConfirmLeave(null);
       loadLeaves();
     } catch (err) {
       setError(err.message);
+      setConfirmLeave(null);
+    } finally {
+      setConfirming(false);
     }
   };
 
@@ -374,7 +387,7 @@ export default function AttendancePage() {
                           </button>
                         </>
                       )}
-                      <button type="button" onClick={() => handleCancelLeave(r.id)} className="rounded border border-slate-200 px-2 py-1 text-xs hover:bg-slate-100 dark:border-slate-700">
+                      <button type="button" onClick={() => setConfirmLeave(r)} className="rounded border border-slate-200 px-2 py-1 text-xs hover:bg-slate-100 dark:border-slate-700">
                         Cancel
                       </button>
                     </div>
@@ -494,6 +507,16 @@ export default function AttendancePage() {
           </div>
         </form>
       </Modal>
+
+      <ConfirmDialog
+        isOpen={Boolean(confirmLeave)}
+        onClose={() => setConfirmLeave(null)}
+        onConfirm={confirmCancelLeave}
+        title="Cancel Leave Request"
+        message={confirmLeave ? `Cancel pending ${confirmLeave.leaveType} leave (${confirmLeave.startDate} to ${confirmLeave.endDate})?` : ''}
+        confirmLabel="Cancel Leave"
+        loading={confirming}
+      />
     </div>
   );
 }

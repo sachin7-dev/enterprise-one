@@ -98,7 +98,7 @@ export default function AnalyticsPage() {
                 <span className="text-xs font-medium text-slate-500">Employees (Active / Total)</span>
                 <Users className="h-5 w-5 text-brand-600" />
               </div>
-              <p className="mt-2 text-2xl font-bold text-slate-900 dark:text-white">
+              <p className="mt-2 text-2xl font-bold tabular-nums text-slate-900 dark:text-white">
                 {kpis.activeEmployees} <span className="text-sm font-normal text-slate-400">/ {kpis.totalEmployees}</span>
               </p>
             </div>
@@ -108,7 +108,7 @@ export default function AnalyticsPage() {
                 <span className="text-xs font-medium text-slate-500">Today Attendance (Present / Absent)</span>
                 <CalendarCheck className="h-5 w-5 text-emerald-600" />
               </div>
-              <p className="mt-2 text-2xl font-bold text-slate-900 dark:text-white">
+              <p className="mt-2 text-2xl font-bold tabular-nums text-slate-900 dark:text-white">
                 <span className="text-emerald-600">{kpis.presentToday}</span>
                 <span className="mx-1.5 text-slate-400">/</span>
                 <span className="text-rose-600">{kpis.absentToday}</span>
@@ -121,7 +121,7 @@ export default function AnalyticsPage() {
                 <span className="text-xs font-medium text-slate-500">Active Departments</span>
                 <Building2 className="h-5 w-5 text-indigo-600" />
               </div>
-              <p className="mt-2 text-2xl font-bold text-slate-900 dark:text-white">{kpis.totalDepartments}</p>
+              <p className="mt-2 text-2xl font-bold tabular-nums text-slate-900 dark:text-white">{kpis.totalDepartments}</p>
             </div>
 
             <div className="rounded-xl border border-slate-200 bg-white p-5 shadow-sm dark:border-slate-800 dark:bg-slate-900">
@@ -129,7 +129,7 @@ export default function AnalyticsPage() {
                 <span className="text-xs font-medium text-slate-500">Monthly Payroll Expense</span>
                 <DollarSign className="h-5 w-5 text-amber-600" />
               </div>
-              <p className="mt-2 text-2xl font-bold text-slate-900 dark:text-white">
+              <p className="mt-2 text-2xl font-bold tabular-nums text-slate-900 dark:text-white">
                 {formatCurrency(kpis.monthlyPayrollExpense)}
               </p>
             </div>
@@ -139,7 +139,7 @@ export default function AnalyticsPage() {
                 <span className="text-xs font-medium text-slate-500">Inventory ({kpis.totalProducts} SKUs · {kpis.totalStockUnits} Units)</span>
                 <Package className="h-5 w-5 text-sky-600" />
               </div>
-              <p className="mt-2 text-2xl font-bold text-slate-900 dark:text-white">
+              <p className="mt-2 text-2xl font-bold tabular-nums text-slate-900 dark:text-white">
                 {formatCurrency(kpis.inventoryValuation)}
                 <span className="ml-2 text-xs font-medium text-amber-600">({kpis.lowStockProducts} low stock)</span>
               </p>
@@ -150,7 +150,7 @@ export default function AnalyticsPage() {
                 <span className="text-xs font-medium text-slate-500">Active Projects</span>
                 <FolderKanban className="h-5 w-5 text-purple-600" />
               </div>
-              <p className="mt-2 text-2xl font-bold text-slate-900 dark:text-white">{kpis.activeProjects}</p>
+              <p className="mt-2 text-2xl font-bold tabular-nums text-slate-900 dark:text-white">{kpis.activeProjects}</p>
             </div>
           </div>
 

@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from 'react';
 import { KeyRound, Lock, LogOut, Pencil, Plus, Shield, Trash2, Unlock } from 'lucide-react';
 import { authApi, userAdminApi } from '../api/authApi';
 import Card from '../components/common/Card';
+import ConfirmDialog from '../components/common/ConfirmDialog';
 import DataTable from '../components/common/DataTable';
 import ErrorAlert from '../components/common/ErrorAlert';
 import { TextField } from '../components/common/FormFields';
@@ -9,13 +10,17 @@ import Modal from '../components/common/Modal';
 import PageHeader from '../components/common/PageHeader';
 import StatusBadge from '../components/common/StatusBadge';
 import { useAuth } from '../context/AuthContext';
+import { useToast } from '../context/ToastContext';
 import { formatTimestamp } from '../utils/formatters';
 
 const ALL_ROLES = ['ROLE_ADMIN', 'ROLE_HR', 'ROLE_MANAGER', 'ROLE_EMPLOYEE', 'ROLE_FINANCE'];
 
 export default function SecurityPage() {
   const { user, hasAnyRole, logout } = useAuth();
+  const { showToast } = useToast();
   const isAdmin = hasAnyRole('ADMIN');
+  const [confirmState, setConfirmState] = useState(null);
+  const [confirming, setConfirming] = useState(false);
 
   const [tab, setTab] = useState('account');
   const [sessions, setSessions] = useState([]);
@@ -105,14 +110,33 @@ export default function SecurityPage() {
     }
   };
 
-  const revokeSession = async (id) => {
+  const executeConfirmedAction = async () => {
+    if (!confirmState?.action) return;
+    setConfirming(true);
     setError('');
     try {
-      await authApi.revokeSession(id);
-      loadSessions();
+      await confirmState.action();
+      if (confirmState.toast) showToast(confirmState.toast, 'info');
+      setConfirmState(null);
     } catch (err) {
       setError(err.message);
+      setConfirmState(null);
+    } finally {
+      setConfirming(false);
     }
+  };
+
+  const requestRevokeSession = (sessionRow) => {
+    setConfirmState({
+      title: 'Revoke Active Session',
+      message: `Revoke refresh session #${sessionRow.id} (${sessionRow.ipAddress || 'unknown IP'})?`,
+      confirmLabel: 'Revoke Session',
+      toast: `Session #${sessionRow.id} revoked.`,
+      action: async () => {
+        await authApi.revokeSession(sessionRow.id);
+        loadSessions();
+      },
+    });
   };
 
   const createUser = async (e) => {
@@ -122,6 +146,7 @@ export default function SecurityPage() {
       await userAdminApi.createUser(userForm);
       setUserModalOpen(false);
       setUserForm({ username: '', email: '', password: '', roles: ['ROLE_EMPLOYEE'] });
+      showToast('User account created.');
       loadUsers();
     } catch (err) {
       setError(err.message);
@@ -135,6 +160,7 @@ export default function SecurityPage() {
     try {
       await userAdminApi.updateRoles(roleTarget.id, editingRoles);
       setRoleTarget(null);
+      showToast('User roles updated.');
       loadUsers();
     } catch (err) {
       setError(err.message);
@@ -150,11 +176,25 @@ export default function SecurityPage() {
   const toggleUserStatus = async (u) => {
     setError('');
     const isCurrentlyActive = u.enabled && !u.accountLocked;
+    if (isCurrentlyActive) {
+      setConfirmState({
+        title: 'Disable User Account',
+        message: `Disable access for "${u.username}" (${u.email})? They will be blocked from signing in until re-enabled.`,
+        confirmLabel: 'Disable User',
+        toast: `Disabled user ${u.username}.`,
+        action: async () => {
+          await userAdminApi.updateStatus(u.id, { enabled: false, accountLocked: false });
+          loadUsers();
+        },
+      });
+      return;
+    }
     try {
       await userAdminApi.updateStatus(u.id, {
-        enabled: !isCurrentlyActive,
+        enabled: true,
         accountLocked: false,
       });
+      showToast(`Unlocked/enabled user ${u.username}.`);
       loadUsers();
     } catch (err) {
       setError(err.message);
@@ -242,7 +282,7 @@ export default function SecurityPage() {
                     key: 'actions',
                     label: 'Revoke',
                     render: (r) => (
-                      <button type="button" aria-label={`Revoke session ${r.id}`} onClick={() => revokeSession(r.id)} className="rounded p-1.5 text-rose-500 hover:bg-rose-50">
+                      <button type="button" aria-label={`Revoke session ${r.id}`} onClick={() => requestRevokeSession(r)} className="rounded p-1.5 text-rose-500 hover:bg-rose-50">
                         <Trash2 className="h-4 w-4" />
                       </button>
                     ),
@@ -385,6 +425,16 @@ export default function SecurityPage() {
           </div>
         </form>
       </Modal>
+
+      <ConfirmDialog
+        isOpen={Boolean(confirmState)}
+        onClose={() => setConfirmState(null)}
+        onConfirm={executeConfirmedAction}
+        title={confirmState?.title}
+        message={confirmState?.message}
+        confirmLabel={confirmState?.confirmLabel}
+        loading={confirming}
+      />
     </div>
   );
 }

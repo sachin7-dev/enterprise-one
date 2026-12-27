@@ -1,4 +1,5 @@
 import { ChevronLeft, ChevronRight } from 'lucide-react';
+import { formatNumber } from '../../utils/formatters';
 import LoadingSpinner from './LoadingSpinner';
 
 export default function DataTable({
@@ -25,7 +26,7 @@ export default function DataTable({
                 <th
                   key={col.key}
                   scope="col"
-                  className={`${headPad} text-left text-xs font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400 ${
+                  className={`${headPad} ${col.align === 'right' ? 'text-right' : 'text-left'} text-xs font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400 ${
                     col.className || ''
                   }`}
                 >
@@ -61,9 +62,9 @@ export default function DataTable({
                   {columns.map((col) => (
                     <td
                       key={col.key}
-                      className={`whitespace-nowrap ${cellPad} text-slate-700 dark:text-slate-200 ${
-                        col.cellClassName || ''
-                      }`}
+                      className={`whitespace-nowrap tabular-nums ${cellPad} ${
+                        col.align === 'right' ? 'text-right' : ''
+                      } text-slate-700 dark:text-slate-200 ${col.cellClassName || ''}`}
                     >
                       {col.render ? col.render(row) : row[col.key] ?? '—'}
                     </td>
@@ -75,12 +76,12 @@ export default function DataTable({
       </div>
 
       {onPageChange && (
-        <div className="flex flex-wrap items-center justify-between gap-3 border-t border-slate-200 px-4 py-3 text-xs text-slate-600 dark:border-slate-800 dark:text-slate-400">
+        <div className="flex flex-wrap items-center justify-between gap-3 border-t border-slate-200 px-4 py-3 text-xs tabular-nums text-slate-600 dark:border-slate-800 dark:text-slate-400">
           {totalElements === 0 ? (
             <span>0 records</span>
           ) : (
             <span>
-              Showing page <strong>{page + 1}</strong> of <strong>{totalPages}</strong> ({totalElements} total)
+              Showing page <strong>{page + 1}</strong> of <strong>{totalPages}</strong> ({formatNumber(totalElements)} total)
             </span>
           )}
           <div className="flex items-center gap-2">

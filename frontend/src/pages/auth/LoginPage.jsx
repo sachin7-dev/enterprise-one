@@ -4,8 +4,10 @@ import { Building2, Eye, EyeOff, Lock } from 'lucide-react';
 import { useAuth } from '../../context/AuthContext';
 import ErrorAlert from '../../components/common/ErrorAlert';
 import { TextField } from '../../components/common/FormFields';
+import { useDocumentTitle } from '../../utils/useDocumentTitle';
 
 export default function LoginPage() {
+  useDocumentTitle('Sign In');
   const { isAuthenticated, login } = useAuth();
   const navigate = useNavigate();
 

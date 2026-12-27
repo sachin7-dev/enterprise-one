@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from 'react';
 import { BellRing, ListTodo, Pencil, Plus, Trash2, UserPlus } from 'lucide-react';
 import { employeeApi } from '../api/employeeApi';
 import { projectApi } from '../api/projectApi';
+import ConfirmDialog from '../components/common/ConfirmDialog';
 import DataTable from '../components/common/DataTable';
 import ErrorAlert from '../components/common/ErrorAlert';
 import { SelectField, TextareaField, TextField } from '../components/common/FormFields';
@@ -10,11 +11,15 @@ import PageHeader from '../components/common/PageHeader';
 import SearchFilterBar from '../components/common/SearchFilterBar';
 import StatusBadge from '../components/common/StatusBadge';
 import { useAuth } from '../context/AuthContext';
+import { useToast } from '../context/ToastContext';
 import { formatCurrency, statusToVariant } from '../utils/formatters';
 
 export default function ProjectsPage() {
   const { hasAnyRole } = useAuth();
+  const { showToast } = useToast();
   const canManage = hasAnyRole('ADMIN', 'MANAGER');
+  const [confirmProject, setConfirmProject] = useState(null);
+  const [confirming, setConfirming] = useState(false);
 
   const [projectsData, setProjectsData] = useState({ items: [], page: 0, totalPages: 0, totalElements: 0 });
   const [employees, setEmployees] = useState([]);
@@ -117,19 +122,27 @@ export default function ProjectsPage() {
         await projectApi.createProject(payload);
       }
       setProjectModalOpen(false);
+      showToast(editingProject ? 'Project updated.' : 'Project created.');
       loadProjects();
     } catch (err) {
       setError(err.message);
     }
   };
 
-  const deleteProject = async (id) => {
+  const confirmDeleteProject = async () => {
+    if (!confirmProject) return;
+    setConfirming(true);
     setError('');
     try {
-      await projectApi.deleteProject(id);
+      await projectApi.deleteProject(confirmProject.id);
+      showToast(`Deleted project ${confirmProject.name}.`);
+      setConfirmProject(null);
       loadProjects();
     } catch (err) {
       setError(err.message);
+      setConfirmProject(null);
+    } finally {
+      setConfirming(false);
     }
   };
 
@@ -322,7 +335,7 @@ export default function ProjectsPage() {
                     <button
                       type="button"
                       aria-label={`Delete project ${r.name}`}
-                      onClick={() => deleteProject(r.id)}
+                      onClick={() => setConfirmProject(r)}
                       className="rounded p-1.5 text-slate-500 hover:bg-rose-50 hover:text-rose-600"
                     >
                       <Trash2 className="h-4 w-4" />
@@ -490,6 +503,16 @@ export default function ProjectsPage() {
           </div>
         </div>
       </Modal>
+
+      <ConfirmDialog
+        isOpen={Boolean(confirmProject)}
+        onClose={() => setConfirmProject(null)}
+        onConfirm={confirmDeleteProject}
+        title="Delete Project"
+        message={confirmProject ? `Delete project "${confirmProject.name}" (${confirmProject.projectCode}) and its tasks?` : ''}
+        confirmLabel="Delete Project"
+        loading={confirming}
+      />
     </div>
   );
 }

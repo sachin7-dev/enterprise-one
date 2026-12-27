@@ -1,3 +1,11 @@
+const TIMESTAMP_FORMATTER = new Intl.DateTimeFormat('en-US', {
+  month: 'short',
+  day: 'numeric',
+  year: 'numeric',
+  hour: 'numeric',
+  minute: '2-digit',
+});
+
 export function formatTimestamp(isoString) {
   if (!isoString) {
     return '—';
@@ -6,7 +14,7 @@ export function formatTimestamp(isoString) {
   if (Number.isNaN(date.getTime())) {
     return isoString;
   }
-  return date.toLocaleString();
+  return TIMESTAMP_FORMATTER.format(date);
 }
 
 export function formatDate(dateStr) {
@@ -14,6 +22,14 @@ export function formatDate(dateStr) {
     return '—';
   }
   return dateStr;
+}
+
+export function formatNumber(value) {
+  const num = Number(value ?? 0);
+  if (Number.isNaN(num)) {
+    return '0';
+  }
+  return new Intl.NumberFormat('en-US').format(num);
 }
 
 export function formatCurrency(value) {

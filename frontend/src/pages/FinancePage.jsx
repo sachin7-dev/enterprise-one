@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from 'react';
 import { CreditCard, FilePlus2, History, Plus, Send, Trash2, XCircle } from 'lucide-react';
 import { financeApi } from '../api/financeAndReportApi';
 import { projectApi } from '../api/projectApi';
+import ConfirmDialog from '../components/common/ConfirmDialog';
 import DataTable from '../components/common/DataTable';
 import ErrorAlert from '../components/common/ErrorAlert';
 import { SelectField, TextareaField, TextField } from '../components/common/FormFields';
@@ -10,11 +11,15 @@ import PageHeader from '../components/common/PageHeader';
 import SearchFilterBar from '../components/common/SearchFilterBar';
 import StatusBadge from '../components/common/StatusBadge';
 import { useAuth } from '../context/AuthContext';
+import { useToast } from '../context/ToastContext';
 import { formatCurrency, formatTimestamp, statusToVariant } from '../utils/formatters';
 
 export default function FinancePage() {
   const { hasAnyRole } = useAuth();
+  const { showToast } = useToast();
   const canEditFinance = hasAnyRole('ADMIN', 'FINANCE');
+  const [confirmCancelInvoice, setConfirmCancelInvoice] = useState(null);
+  const [confirming, setConfirming] = useState(false);
 
   const [tab, setTab] = useState('invoices');
   const [summary, setSummary] = useState(null);
@@ -122,6 +127,7 @@ export default function FinancePage() {
         })),
       });
       setInvoiceModalOpen(false);
+      showToast('Client invoice created.');
       await loadSummary();
       loadTab();
     } catch (err) {
@@ -141,6 +147,7 @@ export default function FinancePage() {
         notes: paymentForm.notes || null,
       });
       setPaymentTarget(null);
+      showToast('Payment recorded and balance updated.');
       await loadSummary();
       loadTab();
     } catch (err) {
@@ -163,10 +170,29 @@ export default function FinancePage() {
     setError('');
     try {
       await financeApi.updateInvoiceStatus(id, status);
+      showToast(`Invoice updated to ${status}.`);
       await loadSummary();
       loadTab();
     } catch (err) {
       setError(err.message);
+    }
+  };
+
+  const confirmInvoiceCancel = async () => {
+    if (!confirmCancelInvoice) return;
+    setConfirming(true);
+    setError('');
+    try {
+      await financeApi.updateInvoiceStatus(confirmCancelInvoice.id, 'CANCELLED');
+      showToast(`Cancelled invoice ${confirmCancelInvoice.invoiceNumber}.`, 'info');
+      setConfirmCancelInvoice(null);
+      await loadSummary();
+      loadTab();
+    } catch (err) {
+      setError(err.message);
+      setConfirmCancelInvoice(null);
+    } finally {
+      setConfirming(false);
     }
   };
 
@@ -179,6 +205,7 @@ export default function FinancePage() {
         amount: Number(txForm.amount),
       });
       setTxModalOpen(false);
+      showToast('Financial ledger entry recorded.');
       setTxForm({
         entryType: 'EXPENSE',
         category: 'OPERATIONS',
@@ -235,19 +262,19 @@ export default function FinancePage() {
         <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
           <div className="rounded-xl border border-slate-200 bg-white p-4 shadow-sm dark:border-slate-800 dark:bg-slate-900">
             <p className="text-xs font-medium text-slate-500">Period Income</p>
-            <p className="mt-1 text-2xl font-bold text-emerald-600">{formatCurrency(summary.totalIncome)}</p>
+            <p className="mt-1 text-2xl font-bold tabular-nums text-emerald-600">{formatCurrency(summary.totalIncome)}</p>
           </div>
           <div className="rounded-xl border border-slate-200 bg-white p-4 shadow-sm dark:border-slate-800 dark:bg-slate-900">
             <p className="text-xs font-medium text-slate-500">Period Expenses</p>
-            <p className="mt-1 text-2xl font-bold text-rose-600">{formatCurrency(summary.totalExpenses)}</p>
+            <p className="mt-1 text-2xl font-bold tabular-nums text-rose-600">{formatCurrency(summary.totalExpenses)}</p>
           </div>
           <div className="rounded-xl border border-slate-200 bg-white p-4 shadow-sm dark:border-slate-800 dark:bg-slate-900">
             <p className="text-xs font-medium text-slate-500">Net Profit</p>
-            <p className="mt-1 text-2xl font-bold text-slate-900 dark:text-white">{formatCurrency(summary.netProfit)}</p>
+            <p className="mt-1 text-2xl font-bold tabular-nums text-slate-900 dark:text-white">{formatCurrency(summary.netProfit)}</p>
           </div>
           <div className="rounded-xl border border-slate-200 bg-white p-4 shadow-sm dark:border-slate-800 dark:bg-slate-900">
             <p className="text-xs font-medium text-slate-500">Outstanding Receivables</p>
-            <p className="mt-1 text-2xl font-bold text-amber-600">{formatCurrency(summary.outstandingReceivables)}</p>
+            <p className="mt-1 text-2xl font-bold tabular-nums text-amber-600">{formatCurrency(summary.outstandingReceivables)}</p>
           </div>
         </div>
       )}
@@ -311,9 +338,9 @@ export default function FinancePage() {
               { key: 'invoiceNumber', label: 'Invoice #' },
               { key: 'clientName', label: 'Client' },
               { key: 'dueDate', label: 'Due Date' },
-              { key: 'totalAmount', label: 'Total', render: (r) => formatCurrency(r.totalAmount) },
-              { key: 'paidAmount', label: 'Paid', render: (r) => formatCurrency(r.paidAmount) },
-              { key: 'balanceDue', label: 'Balance', render: (r) => <strong>{formatCurrency(r.balanceDue)}</strong> },
+              { key: 'totalAmount', label: 'Total', align: 'right', render: (r) => formatCurrency(r.totalAmount) },
+              { key: 'paidAmount', label: 'Paid', align: 'right', render: (r) => formatCurrency(r.paidAmount) },
+              { key: 'balanceDue', label: 'Balance', align: 'right', render: (r) => <strong>{formatCurrency(r.balanceDue)}</strong> },
               { key: 'status', label: 'Status', render: (r) => <StatusBadge label={r.status} variant={statusToVariant(r.status)} /> },
               {
                 key: 'actions',
@@ -341,7 +368,7 @@ export default function FinancePage() {
                           <CreditCard className="h-3 w-3" /> Pay
                         </button>
                         {Number(r.paidAmount) === 0 && (
-                          <button type="button" aria-label={`Cancel invoice ${r.invoiceNumber}`} onClick={() => updateInvoiceStatus(r.id, 'CANCELLED')} title="Cancel Invoice" className="rounded p-1.5 text-rose-500 hover:bg-rose-50">
+                          <button type="button" aria-label={`Cancel invoice ${r.invoiceNumber}`} onClick={() => setConfirmCancelInvoice(r)} title="Cancel Invoice" className="rounded p-1.5 text-rose-500 hover:bg-rose-50">
                             <XCircle className="h-3.5 w-3.5" />
                           </button>
                         )}
@@ -387,7 +414,7 @@ export default function FinancePage() {
               { key: 'entryType', label: 'Type', render: (r) => <StatusBadge label={r.entryType} variant={statusToVariant(r.entryType)} /> },
               { key: 'category', label: 'Category' },
               { key: 'description', label: 'Description' },
-              { key: 'amount', label: 'Amount', render: (r) => <strong>{formatCurrency(r.amount)}</strong> },
+              { key: 'amount', label: 'Amount', align: 'right', render: (r) => <strong>{formatCurrency(r.amount)}</strong> },
             ]}
             rows={txData.items}
             loading={loading}
@@ -547,6 +574,16 @@ export default function FinancePage() {
           </div>
         </form>
       </Modal>
+
+      <ConfirmDialog
+        isOpen={Boolean(confirmCancelInvoice)}
+        onClose={() => setConfirmCancelInvoice(null)}
+        onConfirm={confirmInvoiceCancel}
+        title="Cancel Invoice"
+        message={confirmCancelInvoice ? `Cancel unpaid invoice ${confirmCancelInvoice.invoiceNumber} (${confirmCancelInvoice.clientName})?` : ''}
+        confirmLabel="Cancel Invoice"
+        loading={confirming}
+      />
     </div>
   );
 }

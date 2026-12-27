@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import { AlertTriangle, ArrowDownUp, Pencil, Plus, Trash2, Truck } from 'lucide-react';
 import { inventoryApi } from '../api/inventoryApi';
+import ConfirmDialog from '../components/common/ConfirmDialog';
 import DataTable from '../components/common/DataTable';
 import ErrorAlert from '../components/common/ErrorAlert';
 import { SelectField, TextareaField, TextField } from '../components/common/FormFields';
@@ -9,12 +10,16 @@ import PageHeader from '../components/common/PageHeader';
 import SearchFilterBar from '../components/common/SearchFilterBar';
 import StatusBadge from '../components/common/StatusBadge';
 import { useAuth } from '../context/AuthContext';
+import { useToast } from '../context/ToastContext';
 import { formatCurrency, formatTimestamp, statusToVariant } from '../utils/formatters';
 
 export default function InventoryPage() {
   const { hasAnyRole } = useAuth();
+  const { showToast } = useToast();
   const canManageInventory = hasAnyRole('ADMIN', 'MANAGER');
   const canManageProcurement = hasAnyRole('ADMIN', 'MANAGER', 'FINANCE');
+  const [confirmCancelPo, setConfirmCancelPo] = useState(null);
+  const [confirming, setConfirming] = useState(false);
 
   const [tab, setTab] = useState('products');
   const [productsData, setProductsData] = useState({ items: [], page: 0, totalPages: 0, totalElements: 0 });
@@ -189,6 +194,7 @@ export default function InventoryPage() {
         })),
       });
       setPoModalOpen(false);
+      showToast('Purchase order created.');
       loadTab();
     } catch (err) {
       setError(err.message);
@@ -199,9 +205,27 @@ export default function InventoryPage() {
     setError('');
     try {
       await inventoryApi.updatePurchaseOrderStatus(id, status);
+      showToast(`Purchase order updated to ${status}.`);
       await Promise.all([loadTab(), loadReference()]);
     } catch (err) {
       setError(err.message);
+    }
+  };
+
+  const confirmPoCancel = async () => {
+    if (!confirmCancelPo) return;
+    setConfirming(true);
+    setError('');
+    try {
+      await inventoryApi.updatePurchaseOrderStatus(confirmCancelPo.id, 'CANCELLED');
+      showToast(`Cancelled PO ${confirmCancelPo.poNumber}.`, 'info');
+      setConfirmCancelPo(null);
+      await Promise.all([loadTab(), loadReference()]);
+    } catch (err) {
+      setError(err.message);
+      setConfirmCancelPo(null);
+    } finally {
+      setConfirming(false);
     }
   };
 
@@ -345,10 +369,11 @@ export default function InventoryPage() {
               { key: 'sku', label: 'SKU' },
               { key: 'name', label: 'Product' },
               { key: 'category', label: 'Category' },
-              { key: 'unitPrice', label: 'Unit Price', render: (r) => formatCurrency(r.unitPrice) },
+              { key: 'unitPrice', label: 'Unit Price', align: 'right', render: (r) => formatCurrency(r.unitPrice) },
               {
                 key: 'stockQuantity',
                 label: 'Stock',
+                align: 'right',
                 render: (r) => (
                   <span className="inline-flex items-center gap-1.5 font-semibold">
                     {r.stockQuantity} {r.unitOfMeasure}
@@ -356,7 +381,7 @@ export default function InventoryPage() {
                   </span>
                 ),
               },
-              { key: 'reorderLevel', label: 'Reorder At' },
+              { key: 'reorderLevel', label: 'Reorder At', align: 'right' },
               { key: 'lowStock', label: 'Health', render: (r) => <StatusBadge label={r.lowStock ? 'LOW STOCK' : 'HEALTHY'} variant={r.lowStock ? 'warning' : 'success'} /> },
               ...(canManageInventory
                 ? [
@@ -457,7 +482,7 @@ export default function InventoryPage() {
             { key: 'poNumber', label: 'PO #' },
             { key: 'supplierName', label: 'Supplier' },
             { key: 'orderDate', label: 'Order Date' },
-            { key: 'totalAmount', label: 'Total', render: (r) => formatCurrency(r.totalAmount) },
+            { key: 'totalAmount', label: 'Total', align: 'right', render: (r) => formatCurrency(r.totalAmount) },
             { key: 'status', label: 'Status', render: (r) => <StatusBadge label={r.status} variant={statusToVariant(r.status)} /> },
             ...(canManageProcurement
               ? [
@@ -475,7 +500,7 @@ export default function InventoryPage() {
                           <button type="button" onClick={() => updatePoStatus(r.id, 'RECEIVED')} className="rounded bg-emerald-50 px-2 py-1 text-xs font-medium text-emerald-700 hover:bg-emerald-100 dark:bg-emerald-950/60 dark:text-emerald-300">
                             Receive
                           </button>
-                          <button type="button" onClick={() => updatePoStatus(r.id, 'CANCELLED')} className="rounded bg-rose-50 px-2 py-1 text-xs font-medium text-rose-700 hover:bg-rose-100 dark:bg-rose-950/60 dark:text-rose-300">
+                          <button type="button" onClick={() => setConfirmCancelPo(r)} className="rounded bg-rose-50 px-2 py-1 text-xs font-medium text-rose-700 hover:bg-rose-100 dark:bg-rose-950/60 dark:text-rose-300">
                             Cancel
                           </button>
                         </div>
@@ -652,7 +677,7 @@ export default function InventoryPage() {
           <TextareaField label="Notes" value={poForm.notes} onChange={(e) => setPoForm({ ...poForm, notes: e.target.value })} />
 
           <div className="flex items-center justify-between border-t border-slate-200 pt-3 dark:border-slate-800">
-            <p className="text-sm font-semibold">Order Total: {formatCurrency(poEstimatedTotal)}</p>
+            <p className="text-sm font-semibold tabular-nums">Order Total: {formatCurrency(poEstimatedTotal)}</p>
             <div className="flex gap-2">
               <button type="button" onClick={() => setPoModalOpen(false)} className="rounded-lg border border-slate-200 px-4 py-2 text-sm dark:border-slate-700">Cancel</button>
               <button type="submit" className="rounded-lg bg-brand-600 px-4 py-2 text-sm font-medium text-white hover:bg-brand-700">Create Order</button>
@@ -660,6 +685,16 @@ export default function InventoryPage() {
           </div>
         </form>
       </Modal>
+
+      <ConfirmDialog
+        isOpen={Boolean(confirmCancelPo)}
+        onClose={() => setConfirmCancelPo(null)}
+        onConfirm={confirmPoCancel}
+        title="Cancel Purchase Order"
+        message={confirmCancelPo ? `Cancel purchase order ${confirmCancelPo.poNumber} (${confirmCancelPo.supplierName})?` : ''}
+        confirmLabel="Cancel Order"
+        loading={confirming}
+      />
     </div>
   );
 }

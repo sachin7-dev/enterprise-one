@@ -4,8 +4,10 @@ import { Mail } from 'lucide-react';
 import { authApi } from '../../api/authApi';
 import ErrorAlert from '../../components/common/ErrorAlert';
 import { TextField } from '../../components/common/FormFields';
+import { useDocumentTitle } from '../../utils/useDocumentTitle';
 
 export default function ForgotPasswordPage() {
+  useDocumentTitle('Forgot Password');
   const [email, setEmail] = useState('');
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState('');

@@ -102,7 +102,13 @@ describe('Theme, AuthContext, ProtectedRoute & LoginPage', () => {
     );
 
     await user.type(screen.getByPlaceholderText(/admin or user/i), 'alice.emp');
-    await user.type(screen.getByPlaceholderText(/Enter password/i), 'StrongPass!1');
+    const pwdInput = screen.getByPlaceholderText(/Enter password/i);
+    expect(pwdInput).toHaveAttribute('type', 'password');
+    await user.click(screen.getByRole('button', { name: 'Show password' }));
+    expect(pwdInput).toHaveAttribute('type', 'text');
+    await user.click(screen.getByRole('button', { name: 'Hide password' }));
+    expect(pwdInput).toHaveAttribute('type', 'password');
+    await user.type(pwdInput, 'StrongPass!1');
     await user.click(screen.getByRole('button', { name: /Sign In/i }));
 
     await waitFor(() => {

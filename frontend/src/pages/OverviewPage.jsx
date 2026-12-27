@@ -100,21 +100,21 @@ export default function OverviewPage() {
         <div className="grid grid-cols-2 gap-4 lg:grid-cols-4">
           <div className="rounded-xl border border-slate-200 bg-white p-4 shadow-sm dark:border-slate-800 dark:bg-slate-900">
             <p className="text-xs font-medium text-slate-500">Active Employees</p>
-            <p className="mt-1 text-2xl font-bold text-slate-900 dark:text-white">{kpis.activeEmployees}</p>
+            <p className="mt-1 text-2xl font-bold tabular-nums text-slate-900 dark:text-white">{kpis.activeEmployees}</p>
           </div>
           <div className="rounded-xl border border-slate-200 bg-white p-4 shadow-sm dark:border-slate-800 dark:bg-slate-900">
             <p className="text-xs font-medium text-slate-500">Present Today</p>
-            <p className="mt-1 text-2xl font-bold text-emerald-600">{kpis.presentToday}</p>
+            <p className="mt-1 text-2xl font-bold tabular-nums text-emerald-600">{kpis.presentToday}</p>
           </div>
           <div className="rounded-xl border border-slate-200 bg-white p-4 shadow-sm dark:border-slate-800 dark:bg-slate-900">
             <p className="text-xs font-medium text-slate-500">Monthly Payroll</p>
-            <p className="mt-1 text-2xl font-bold text-slate-900 dark:text-white">
+            <p className="mt-1 text-2xl font-bold tabular-nums text-slate-900 dark:text-white">
               {formatCurrency(kpis.monthlyPayrollExpense)}
             </p>
           </div>
           <div className="rounded-xl border border-slate-200 bg-white p-4 shadow-sm dark:border-slate-800 dark:bg-slate-900">
             <p className="text-xs font-medium text-slate-500">Active Projects / Low Stock</p>
-            <p className="mt-1 text-2xl font-bold text-slate-900 dark:text-white">
+            <p className="mt-1 text-2xl font-bold tabular-nums text-slate-900 dark:text-white">
               {kpis.activeProjects} <span className="text-sm font-normal text-amber-600">/ {kpis.lowStockProducts} alerts</span>
             </p>
           </div>

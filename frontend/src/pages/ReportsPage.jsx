@@ -6,6 +6,7 @@ import ErrorAlert from '../components/common/ErrorAlert';
 import { TextField } from '../components/common/FormFields';
 import LoadingSpinner from '../components/common/LoadingSpinner';
 import PageHeader from '../components/common/PageHeader';
+import { useToast } from '../context/ToastContext';
 
 const REPORT_TYPES = [
   { value: 'EMPLOYEES', label: 'Employee Directory' },
@@ -16,6 +17,7 @@ const REPORT_TYPES = [
 ];
 
 export default function ReportsPage() {
+  const { showToast } = useToast();
   const [type, setType] = useState('EMPLOYEES');
   const [filters, setFilters] = useState({ startDate: '', endDate: '', year: '', month: '' });
   const [reportData, setReportData] = useState(null);
@@ -53,6 +55,7 @@ export default function ReportsPage() {
     setError('');
     try {
       await reportApi.exportReport(type, format, buildParams());
+      showToast(`Exported ${type} report (${format}).`);
     } catch (err) {
       setError(err.message);
     } finally {

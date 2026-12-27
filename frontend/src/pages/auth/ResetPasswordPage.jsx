@@ -4,8 +4,10 @@ import { KeyRound } from 'lucide-react';
 import { authApi } from '../../api/authApi';
 import ErrorAlert from '../../components/common/ErrorAlert';
 import { TextField } from '../../components/common/FormFields';
+import { useDocumentTitle } from '../../utils/useDocumentTitle';
 
 export default function ResetPasswordPage() {
+  useDocumentTitle('Reset Password');
   const [searchParams] = useSearchParams();
   const navigate = useNavigate();
 

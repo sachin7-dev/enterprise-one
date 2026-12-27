@@ -3,7 +3,7 @@ import { Link } from 'react-router-dom';
 import { useAuth } from '../../context/AuthContext';
 import { useTheme } from '../../context/ThemeContext';
 
-export default function Topbar({ onOpenSidebar, unreadCount = 0 }) {
+export default function Topbar({ onOpenSidebar, unreadCount = 0, moduleLabel }) {
   const { theme, toggleTheme } = useTheme();
   const { user, logout } = useAuth();
 
@@ -20,7 +20,7 @@ export default function Topbar({ onOpenSidebar, unreadCount = 0 }) {
         </button>
         <div>
           <h1 className="text-sm font-semibold text-slate-900 dark:text-white sm:text-base">
-            EnterpriseOne Console
+            {moduleLabel ? `EnterpriseOne · ${moduleLabel}` : 'EnterpriseOne Console'}
           </h1>
           <p className="hidden text-xs text-slate-500 dark:text-slate-400 sm:block">
             Centralized Enterprise Resource Planning
@@ -51,12 +51,16 @@ export default function Topbar({ onOpenSidebar, unreadCount = 0 }) {
           {theme === 'dark' ? <Sun className="h-4 w-4" /> : <Moon className="h-4 w-4" />}
         </button>
 
-        <div className="hidden items-center gap-2 rounded-lg border border-slate-200 bg-slate-50 px-3 py-1.5 text-xs dark:border-slate-700 dark:bg-slate-800 sm:flex">
+        <Link
+          to="/security"
+          title="Account & active sessions"
+          className="hidden items-center gap-2 rounded-lg border border-slate-200 bg-slate-50 px-3 py-1.5 text-xs transition-colors hover:border-brand-500/40 hover:bg-slate-100 dark:border-slate-700 dark:bg-slate-800 dark:hover:bg-slate-700/70 sm:flex"
+        >
           <span className="font-semibold text-slate-800 dark:text-white">{user?.username}</span>
           <span className="rounded bg-brand-50 px-1.5 py-0.5 text-[10px] font-semibold text-brand-700 dark:bg-brand-600/30 dark:text-brand-100">
             {user?.roles?.[0]?.replace('ROLE_', '') || 'USER'}
           </span>
-        </div>
+        </Link>
 
         <button
           type="button"

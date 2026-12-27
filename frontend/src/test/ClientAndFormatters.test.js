@@ -1,6 +1,6 @@
 import { describe, expect, it, vi, beforeEach } from 'vitest';
 import apiClient, { downloadFile, getStoredAuth, setStoredAuth } from '../api/client';
-import { formatCurrency, formatDate, statusToVariant } from '../utils/formatters';
+import { formatCurrency, formatDate, formatNumber, formatTimestamp, statusToVariant } from '../utils/formatters';
 
 describe('formatters & client downloadFile/storage helpers', () => {
   beforeEach(() => {
@@ -11,8 +11,12 @@ describe('formatters & client downloadFile/storage helpers', () => {
   it('formats currency, dates, and status badge variants consistently', () => {
     expect(formatCurrency(1234.5)).toBe('$1,234.50');
     expect(formatCurrency('bad')).toBe('$0.00');
+    expect(formatNumber(42050)).toBe('42,050');
+    expect(formatNumber('bad')).toBe('0');
     expect(formatDate(null)).toBe('—');
     expect(formatDate('2026-12-27')).toBe('2026-12-27');
+    expect(formatTimestamp(null)).toBe('—');
+    expect(formatTimestamp('2026-12-27T12:00:00Z')).toContain('2026');
     expect(statusToVariant('PAID')).toBe('success');
     expect(statusToVariant('PENDING')).toBe('warning');
     expect(statusToVariant('CANCELLED')).toBe('danger');

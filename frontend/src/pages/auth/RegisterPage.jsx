@@ -4,8 +4,10 @@ import { Building2, UserPlus } from 'lucide-react';
 import { useAuth } from '../../context/AuthContext';
 import ErrorAlert from '../../components/common/ErrorAlert';
 import { TextField } from '../../components/common/FormFields';
+import { useDocumentTitle } from '../../utils/useDocumentTitle';
 
 export default function RegisterPage() {
+  useDocumentTitle('Create Account');
   const { isAuthenticated, register } = useAuth();
   const navigate = useNavigate();
 

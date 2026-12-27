@@ -3,6 +3,7 @@ import { CheckCircle2, Download, Play, Plus, Trash2 } from 'lucide-react';
 import { employeeApi } from '../api/employeeApi';
 import { payrollApi } from '../api/payrollApi';
 import Card from '../components/common/Card';
+import ConfirmDialog from '../components/common/ConfirmDialog';
 import DataTable from '../components/common/DataTable';
 import ErrorAlert from '../components/common/ErrorAlert';
 import { SelectField, TextField } from '../components/common/FormFields';
@@ -11,12 +12,16 @@ import PageHeader from '../components/common/PageHeader';
 import SearchFilterBar from '../components/common/SearchFilterBar';
 import StatusBadge from '../components/common/StatusBadge';
 import { useAuth } from '../context/AuthContext';
+import { useToast } from '../context/ToastContext';
 import { formatCurrency, statusToVariant } from '../utils/formatters';
 
 export default function PayrollPage() {
   const { user, hasAnyRole } = useAuth();
+  const { showToast } = useToast();
   const canProcess = hasAnyRole('ADMIN', 'HR', 'FINANCE');
   const canMarkPaid = hasAnyRole('ADMIN', 'FINANCE');
+  const [confirmComp, setConfirmComp] = useState(null);
+  const [confirming, setConfirming] = useState(false);
 
   const [tab, setTab] = useState('history');
   const [employees, setEmployees] = useState([]);
@@ -124,6 +129,7 @@ export default function PayrollPage() {
     try {
       await payrollApi.markPaid(id);
       window.dispatchEvent(new Event('enterpriseone-notifications-updated'));
+      showToast('Payroll record marked as PAID.');
       loadPayroll();
     } catch (err) {
       setError(err.message);
@@ -134,6 +140,7 @@ export default function PayrollPage() {
     setError('');
     try {
       await payrollApi.downloadPayslip(id);
+      showToast(`Downloaded payslip-${id}.pdf.`);
     } catch (err) {
       setError(err.message);
     }
@@ -164,13 +171,20 @@ export default function PayrollPage() {
     }
   };
 
-  const handleDeactivateComponent = async (id) => {
+  const confirmDeactivateComponent = async () => {
+    if (!confirmComp) return;
+    setConfirming(true);
     setError('');
     try {
-      await payrollApi.deactivateComponent(id);
+      await payrollApi.deactivateComponent(confirmComp.id);
+      showToast(`Deactivated ${confirmComp.componentName}.`, 'info');
+      setConfirmComp(null);
       loadComponents();
     } catch (err) {
       setError(err.message);
+      setConfirmComp(null);
+    } finally {
+      setConfirming(false);
     }
   };
 
@@ -265,11 +279,11 @@ export default function PayrollPage() {
                 ),
               },
               { key: 'period', label: 'Period', render: (r) => `${r.payYear}-${String(r.payMonth).padStart(2, '0')}` },
-              { key: 'basicSalary', label: 'Basic', render: (r) => formatCurrency(r.basicSalary) },
-              { key: 'totalAllowances', label: 'Allow.', render: (r) => formatCurrency(r.totalAllowances) },
-              { key: 'totalDeductions', label: 'Deduct.', render: (r) => formatCurrency(r.totalDeductions) },
-              { key: 'taxAmount', label: 'Tax', render: (r) => formatCurrency(r.taxAmount) },
-              { key: 'netSalary', label: 'Net Pay', render: (r) => <strong>{formatCurrency(r.netSalary)}</strong> },
+              { key: 'basicSalary', label: 'Basic', align: 'right', render: (r) => formatCurrency(r.basicSalary) },
+              { key: 'totalAllowances', label: 'Allow.', align: 'right', render: (r) => formatCurrency(r.totalAllowances) },
+              { key: 'totalDeductions', label: 'Deduct.', align: 'right', render: (r) => formatCurrency(r.totalDeductions) },
+              { key: 'taxAmount', label: 'Tax', align: 'right', render: (r) => formatCurrency(r.taxAmount) },
+              { key: 'netSalary', label: 'Net Pay', align: 'right', render: (r) => <strong>{formatCurrency(r.netSalary)}</strong> },
               { key: 'status', label: 'Status', render: (r) => <StatusBadge label={r.status} variant={statusToVariant(r.status)} /> },
               {
                 key: 'actions',
@@ -334,14 +348,14 @@ export default function PayrollPage() {
                 label: 'Type',
                 render: (r) => <StatusBadge label={r.componentType} variant={r.componentType === 'ALLOWANCE' ? 'success' : 'warning'} />,
               },
-              { key: 'amount', label: 'Value', render: (r) => (r.percentage ? `${r.amount}%` : formatCurrency(r.amount)) },
+              { key: 'amount', label: 'Value', align: 'right', render: (r) => (r.percentage ? `${r.amount}%` : formatCurrency(r.amount)) },
               ...(canProcess
                 ? [
                     {
                       key: 'actions',
                       label: 'Actions',
                       render: (r) => (
-                        <button type="button" aria-label={`Deactivate ${r.componentName}`} onClick={() => handleDeactivateComponent(r.id)} className="rounded p-1.5 text-slate-500 hover:bg-rose-50 hover:text-rose-600">
+                        <button type="button" aria-label={`Deactivate ${r.componentName}`} onClick={() => setConfirmComp(r)} className="rounded p-1.5 text-slate-500 hover:bg-rose-50 hover:text-rose-600">
                           <Trash2 className="h-4 w-4" />
                         </button>
                       ),
@@ -402,6 +416,16 @@ export default function PayrollPage() {
           </div>
         </form>
       </Modal>
+
+      <ConfirmDialog
+        isOpen={Boolean(confirmComp)}
+        onClose={() => setConfirmComp(null)}
+        onConfirm={confirmDeactivateComponent}
+        title="Deactivate Salary Component"
+        message={confirmComp ? `Deactivate "${confirmComp.componentName}" for ${confirmComp.employeeName}?` : ''}
+        confirmLabel="Deactivate"
+        loading={confirming}
+      />
     </div>
   );
 }
