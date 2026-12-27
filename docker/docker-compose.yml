@@ -75,6 +75,7 @@ services:
       MAIL_USERNAME: ${MAIL_USERNAME:-}
       MAIL_PASSWORD: ${MAIL_PASSWORD:-}
       MAIL_FROM: ${MAIL_FROM:-noreply@enterpriseone.local}
+      SWAGGER_ENABLED: ${SWAGGER_ENABLED:-false}
     ports:
       - "${SERVER_PORT:-8080}:8080"
     healthcheck:

@@ -46,6 +46,7 @@ export default function ForgotPasswordPage() {
             label="Email Address"
             type="email"
             required
+            autoComplete="email"
             value={email}
             onChange={(e) => setEmail(e.target.value)}
             placeholder="user@enterpriseone.local"

@@ -52,6 +52,7 @@ export default function ResetPasswordPage() {
           <TextField
             label="Reset Token"
             required
+            autoComplete="one-time-code"
             value={token}
             onChange={(e) => setToken(e.target.value)}
             placeholder="Paste reset token"
@@ -60,6 +61,7 @@ export default function ResetPasswordPage() {
             label="New Password"
             type="password"
             required
+            autoComplete="new-password"
             value={newPassword}
             onChange={(e) => setNewPassword(e.target.value)}
             placeholder="Minimum 8 characters"
@@ -68,6 +70,7 @@ export default function ResetPasswordPage() {
             label="Confirm New Password"
             type="password"
             required
+            autoComplete="new-password"
             value={confirmPassword}
             onChange={(e) => setConfirmPassword(e.target.value)}
           />

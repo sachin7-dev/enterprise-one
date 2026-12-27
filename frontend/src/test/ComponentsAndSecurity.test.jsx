@@ -7,6 +7,16 @@ import SecurityPage from '../pages/SecurityPage';
 import { analyticsApi } from '../api/analyticsApi';
 import { authApi, userAdminApi } from '../api/authApi';
 
+vi.mock('recharts', async () => {
+  const actual = await vi.importActual('recharts');
+  return {
+    ...actual,
+    ResponsiveContainer: ({ children, height = 280 }) => (
+      <div style={{ width: 640, height }}>{children}</div>
+    ),
+  };
+});
+
 vi.mock('../context/AuthContext', () => ({
   useAuth: () => ({
     user: { username: 'admin', roles: ['ROLE_ADMIN'] },

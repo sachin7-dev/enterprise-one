@@ -72,6 +72,7 @@ export default function RegisterPage() {
           <TextField
             label="Username"
             required
+            autoComplete="username"
             placeholder="jane.doe"
             value={form.username}
             onChange={(e) => setForm({ ...form, username: e.target.value })}
@@ -80,6 +81,7 @@ export default function RegisterPage() {
             label="Work Email"
             type="email"
             required
+            autoComplete="email"
             placeholder="jane.doe@company.com"
             value={form.email}
             onChange={(e) => setForm({ ...form, email: e.target.value })}
@@ -88,6 +90,7 @@ export default function RegisterPage() {
             label="Password"
             type="password"
             required
+            autoComplete="new-password"
             placeholder="Minimum 8 characters"
             value={form.password}
             onChange={(e) => setForm({ ...form, password: e.target.value })}
@@ -96,6 +99,7 @@ export default function RegisterPage() {
             label="Confirm Password"
             type="password"
             required
+            autoComplete="new-password"
             placeholder="Re-enter password"
             value={form.confirmPassword}
             onChange={(e) => setForm({ ...form, confirmPassword: e.target.value })}

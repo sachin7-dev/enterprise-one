@@ -14,7 +14,7 @@ import { formatTimestamp } from '../utils/formatters';
 const ALL_ROLES = ['ROLE_ADMIN', 'ROLE_HR', 'ROLE_MANAGER', 'ROLE_EMPLOYEE', 'ROLE_FINANCE'];
 
 export default function SecurityPage() {
-  const { hasAnyRole, logout } = useAuth();
+  const { user, hasAnyRole, logout } = useAuth();
   const isAdmin = hasAnyRole('ADMIN');
 
   const [tab, setTab] = useState('account');
@@ -210,9 +210,19 @@ export default function SecurityPage() {
           <div className="lg:col-span-5">
             <Card title="Change Password" subtitle="Revokes other active refresh sessions on update">
               <form onSubmit={handleChangePassword} className="space-y-4">
-                <TextField label="Current Password" type="password" required value={pwdForm.currentPassword} onChange={(e) => setPwdForm({ ...pwdForm, currentPassword: e.target.value })} />
-                <TextField label="New Password" type="password" required value={pwdForm.newPassword} onChange={(e) => setPwdForm({ ...pwdForm, newPassword: e.target.value })} />
-                <TextField label="Confirm New Password" type="password" required value={pwdForm.confirmPassword} onChange={(e) => setPwdForm({ ...pwdForm, confirmPassword: e.target.value })} />
+                <input
+                  type="text"
+                  name="username"
+                  autoComplete="username"
+                  value={user?.username || ''}
+                  readOnly
+                  hidden
+                  aria-hidden="true"
+                  tabIndex={-1}
+                />
+                <TextField label="Current Password" type="password" required autoComplete="current-password" value={pwdForm.currentPassword} onChange={(e) => setPwdForm({ ...pwdForm, currentPassword: e.target.value })} />
+                <TextField label="New Password" type="password" required autoComplete="new-password" value={pwdForm.newPassword} onChange={(e) => setPwdForm({ ...pwdForm, newPassword: e.target.value })} />
+                <TextField label="Confirm New Password" type="password" required autoComplete="new-password" value={pwdForm.confirmPassword} onChange={(e) => setPwdForm({ ...pwdForm, confirmPassword: e.target.value })} />
                 <button type="submit" className="inline-flex items-center gap-1.5 rounded-lg bg-brand-600 px-4 py-2 text-sm font-medium text-white hover:bg-brand-700">
                   <KeyRound className="h-4 w-4" /> Update Password
                 </button>
@@ -330,9 +340,9 @@ export default function SecurityPage() {
 
       <Modal isOpen={userModalOpen} onClose={() => setUserModalOpen(false)} title="Provision User Account" size="md">
         <form onSubmit={createUser} className="space-y-4">
-          <TextField label="Username" required value={userForm.username} onChange={(e) => setUserForm({ ...userForm, username: e.target.value })} />
-          <TextField label="Email" type="email" required value={userForm.email} onChange={(e) => setUserForm({ ...userForm, email: e.target.value })} />
-          <TextField label="Password" type="password" required value={userForm.password} onChange={(e) => setUserForm({ ...userForm, password: e.target.value })} />
+          <TextField label="Username" required autoComplete="off" value={userForm.username} onChange={(e) => setUserForm({ ...userForm, username: e.target.value })} />
+          <TextField label="Email" type="email" required autoComplete="off" value={userForm.email} onChange={(e) => setUserForm({ ...userForm, email: e.target.value })} />
+          <TextField label="Password" type="password" required autoComplete="new-password" value={userForm.password} onChange={(e) => setUserForm({ ...userForm, password: e.target.value })} />
           <div>
             <p className="mb-2 text-xs font-medium text-slate-700 dark:text-slate-300">Assign Roles</p>
             <div className="flex flex-wrap gap-2">

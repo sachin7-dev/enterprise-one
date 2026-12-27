@@ -4,6 +4,7 @@ import userEvent from '@testing-library/user-event';
 import { MemoryRouter, Route, Routes } from 'react-router-dom';
 import { AuthProvider, useAuth } from '../context/AuthContext';
 import { ThemeProvider, useTheme } from '../context/ThemeContext';
+import ErrorBoundary from '../components/common/ErrorBoundary';
 import ProtectedRoute from '../routes/ProtectedRoute';
 import LoginPage from '../pages/auth/LoginPage';
 import { authApi } from '../api/authApi';
@@ -77,7 +78,7 @@ describe('Theme, AuthContext, ProtectedRoute & LoginPage', () => {
     render(
       <ThemeProvider>
         <AuthProvider>
-          <MemoryRouter initialEntries={['/login']}>
+          <MemoryRouter initialEntries={['/login']} future={{ v7_startTransition: true, v7_relativeSplatPath: true }}>
             <Routes>
               <Route path="/login" element={<LoginPage />} />
               <Route element={<ProtectedRoute />}>
@@ -131,7 +132,7 @@ describe('Theme, AuthContext, ProtectedRoute & LoginPage', () => {
 
     render(
       <AuthProvider>
-        <MemoryRouter initialEntries={['/finance']}>
+        <MemoryRouter initialEntries={['/finance']} future={{ v7_startTransition: true, v7_relativeSplatPath: true }}>
           <Routes>
             <Route path="/login" element={<h1>Login Screen</h1>} />
             <Route path="/" element={<h1>Dashboard Home</h1>} />
@@ -147,5 +148,27 @@ describe('Theme, AuthContext, ProtectedRoute & LoginPage', () => {
       expect(screen.getByText('Dashboard Home')).toBeInTheDocument();
     });
     expect(screen.queryByText('Finance Page')).not.toBeInTheDocument();
+  });
+
+  it('renders ErrorBoundary recovery UI when a descendant throws', () => {
+    const spy = vi.spyOn(console, 'error').mockImplementation(() => {});
+    const suppressWindowError = (event) => event.preventDefault();
+    window.addEventListener('error', suppressWindowError);
+    function BrokenView() {
+      throw new Error('Synthetic render failure');
+    }
+    try {
+      render(
+        <ErrorBoundary>
+          <BrokenView />
+        </ErrorBoundary>
+      );
+      expect(screen.getByText('Something went wrong')).toBeInTheDocument();
+      expect(screen.getByText('Synthetic render failure')).toBeInTheDocument();
+      expect(screen.getByRole('button', { name: /Reload App/i })).toBeInTheDocument();
+    } finally {
+      window.removeEventListener('error', suppressWindowError);
+      spy.mockRestore();
+    }
   });
 });
