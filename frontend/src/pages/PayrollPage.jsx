@@ -1,7 +1,8 @@
-import { useCallback, useEffect, useState } from 'react';
-import { CheckCircle2, Download, Play, Plus, Trash2 } from 'lucide-react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
+import { CheckCircle2, Download, Eye, Play, Plus, Trash2 } from 'lucide-react';
 import { employeeApi } from '../api/employeeApi';
 import { payrollApi } from '../api/payrollApi';
+import BrandLogo from '../components/common/BrandLogo';
 import Card from '../components/common/Card';
 import ConfirmDialog from '../components/common/ConfirmDialog';
 import DataTable from '../components/common/DataTable';
@@ -13,15 +14,13 @@ import SearchFilterBar from '../components/common/SearchFilterBar';
 import StatusBadge from '../components/common/StatusBadge';
 import { useAuth } from '../context/AuthContext';
 import { useToast } from '../context/ToastContext';
-import { formatCurrency, statusToVariant } from '../utils/formatters';
+import { formatCurrency, formatTimestamp, statusToVariant } from '../utils/formatters';
 
 export default function PayrollPage() {
   const { user, hasAnyRole } = useAuth();
   const { showToast } = useToast();
   const canProcess = hasAnyRole('ADMIN', 'HR', 'FINANCE');
   const canMarkPaid = hasAnyRole('ADMIN', 'FINANCE');
-  const [confirmComp, setConfirmComp] = useState(null);
-  const [confirming, setConfirming] = useState(false);
 
   const [tab, setTab] = useState('history');
   const [employees, setEmployees] = useState([]);
@@ -50,9 +49,14 @@ export default function PayrollPage() {
     percentage: false,
   });
 
+  const [previewPayslip, setPreviewPayslip] = useState(null);
+  const [confirmComp, setConfirmComp] = useState(null);
+  const [confirming, setConfirming] = useState(false);
+
   useEffect(() => {
     if (!canProcess) return;
-    employeeApi.searchEmployees({ page: 0, size: 100 })
+    employeeApi
+      .searchEmployees({ page: 0, size: 100 })
       .then((res) => {
         const items = res.data?.items || [];
         setEmployees(items);
@@ -80,29 +84,40 @@ export default function PayrollPage() {
     }
   }, [statusFilter, page]);
 
-  const loadComponents = useCallback(async (overrideEmpId) => {
-    const targetId = overrideEmpId !== undefined ? overrideEmpId : compEmpId;
-    if (!user?.employeeId && !targetId) {
-      setComponents([]);
-      return;
-    }
-    setLoading(true);
-    setError('');
-    try {
-      const res = await payrollApi.listComponents(targetId ? Number(targetId) : undefined);
-      setComponents(res.data || []);
-    } catch (err) {
-      setComponents([]);
-      setError(err.message);
-    } finally {
-      setLoading(false);
-    }
-  }, [compEmpId, user?.employeeId]);
+  const loadComponents = useCallback(
+    async (overrideEmpId) => {
+      const targetId = overrideEmpId !== undefined ? overrideEmpId : compEmpId;
+      if (!user?.employeeId && !targetId) {
+        setComponents([]);
+        return;
+      }
+      setLoading(true);
+      setError('');
+      try {
+        const res = await payrollApi.listComponents(targetId ? Number(targetId) : undefined);
+        setComponents(res.data || []);
+      } catch (err) {
+        setComponents([]);
+        setError(err.message);
+      } finally {
+        setLoading(false);
+      }
+    },
+    [compEmpId, user?.employeeId]
+  );
 
   useEffect(() => {
     if (tab === 'history') loadPayroll();
     else loadComponents();
   }, [tab, loadPayroll, loadComponents]);
+
+  const overviewStats = useMemo(() => {
+    const rows = payrollData.items || [];
+    const totalNet = rows.reduce((s, r) => s + Number(r.netSalary || 0), 0);
+    const totalTaxDed = rows.reduce((s, r) => s + Number(r.totalDeductions || 0) + Number(r.taxAmount || 0), 0);
+    const paidCount = rows.filter((r) => r.status === 'PAID').length;
+    return { count: rows.length, totalNet, totalTaxDed, paidCount };
+  }, [payrollData.items]);
 
   const handleProcessPayroll = async (e) => {
     e.preventDefault();
@@ -161,9 +176,7 @@ export default function PayrollPage() {
       setCompEmpId(targetEmpId);
       setCompForm({ employeeId: '', componentName: '', componentType: 'ALLOWANCE', amount: '', percentage: false });
       showToast('Salary component saved.');
-      if (tab === 'components') {
-        loadComponents(targetEmpId);
-      }
+      if (tab === 'components') loadComponents(targetEmpId);
     } catch (err) {
       setError(err.message);
     }
@@ -187,41 +200,59 @@ export default function PayrollPage() {
   };
 
   return (
-    <div className="space-y-6">
+    <div className="mx-auto max-w-7xl space-y-6">
       <PageHeader
         title="Payroll Management"
-        description="Configure salary structures, process monthly payroll runs, and download PDF payslips."
+        description="Configure salary structures, process monthly disbursements, preview payslips, and export official PDFs."
         actions={
           canProcess && (
-            <>
+            <div className="flex flex-wrap gap-2">
               <button
                 type="button"
                 onClick={() => {
                   setCompForm((f) => ({ ...f, employeeId: employees[0]?.id ? String(employees[0].id) : '' }));
                   setCompModalOpen(true);
                 }}
-                className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3.5 py-2 text-sm font-medium text-slate-700 hover:bg-slate-100 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200"
+                className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3.5 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200"
               >
-                <Plus className="h-4 w-4" />
-                Add Salary Component
+                <Plus className="h-3.5 w-3.5" /> Add Salary Component
               </button>
               <button
                 type="button"
                 onClick={() => setProcessModalOpen(true)}
-                className="inline-flex items-center gap-1.5 rounded-lg bg-brand-600 px-4 py-2 text-sm font-medium text-white hover:bg-brand-700"
+                className="inline-flex items-center gap-1.5 rounded-lg bg-brand-600 px-4 py-2 text-xs font-semibold text-white hover:bg-brand-700"
               >
-                <Play className="h-4 w-4" />
-                Process Monthly Payroll
+                <Play className="h-3.5 w-3.5" /> Process Monthly Payroll
               </button>
-            </>
+            </div>
           )
         }
       />
 
+      {/* Salary Overview Cards */}
+      <div className="grid grid-cols-1 gap-4 sm:grid-cols-4">
+        <div className="rounded-xl border border-slate-200 bg-white p-4 shadow-card dark:border-slate-800 dark:bg-slate-900">
+          <p className="text-xs text-slate-500">Page Records</p>
+          <p className="mt-1 text-2xl font-bold tabular-nums text-slate-900 dark:text-white">{overviewStats.count}</p>
+        </div>
+        <div className="rounded-xl border border-slate-200 bg-white p-4 shadow-card dark:border-slate-800 dark:bg-slate-900">
+          <p className="text-xs text-slate-500">Net Disbursement (Shown)</p>
+          <p className="mt-1 text-2xl font-bold tabular-nums text-navy-900 dark:text-white">{formatCurrency(overviewStats.totalNet)}</p>
+        </div>
+        <div className="rounded-xl border border-slate-200 bg-white p-4 shadow-card dark:border-slate-800 dark:bg-slate-900">
+          <p className="text-xs text-slate-500">Deductions & Tax (Shown)</p>
+          <p className="mt-1 text-2xl font-bold tabular-nums text-amber-600">{formatCurrency(overviewStats.totalTaxDed)}</p>
+        </div>
+        <div className="rounded-xl border border-slate-200 bg-white p-4 shadow-card dark:border-slate-800 dark:bg-slate-900">
+          <p className="text-xs text-slate-500">Disbursed Runs</p>
+          <p className="mt-1 text-2xl font-bold tabular-nums text-green-600">{overviewStats.paidCount}</p>
+        </div>
+      </div>
+
       <div className="flex flex-wrap gap-2 border-b border-slate-200 pb-3 dark:border-slate-800">
         {[
           { id: 'history', label: 'Payroll History' },
-          { id: 'components', label: 'Salary Components' },
+          { id: 'components', label: 'Salary Breakdown Components' },
         ].map((t) => (
           <button
             key={t.id}
@@ -230,8 +261,8 @@ export default function PayrollPage() {
               setTab(t.id);
               setPage(0);
             }}
-            className={`rounded-lg px-3.5 py-2 text-sm font-medium ${
-              tab === t.id ? 'bg-brand-600 text-white' : 'bg-white text-slate-600 hover:bg-slate-100 dark:bg-slate-900 dark:text-slate-300'
+            className={`rounded-lg px-3.5 py-2 text-xs font-semibold ${
+              tab === t.id ? 'bg-navy-900 text-white dark:bg-brand-600' : 'bg-white text-slate-600 hover:bg-slate-100 dark:bg-slate-900 dark:text-slate-300'
             }`}
           >
             {t.label}
@@ -253,9 +284,9 @@ export default function PayrollPage() {
                 setStatusFilter(e.target.value);
                 setPage(0);
               }}
-              className="rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm dark:border-slate-700 dark:bg-slate-800 dark:text-white"
+              className="rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 text-xs font-medium dark:border-slate-700 dark:bg-slate-800 dark:text-white"
             >
-              <option value="">All Statuses</option>
+              <option value="">All Payroll Statuses</option>
               <option value="PROCESSED">PROCESSED</option>
               <option value="PAID">PAID</option>
             </select>
@@ -270,7 +301,7 @@ export default function PayrollPage() {
                 render: (r) => (
                   <div>
                     <div className="font-medium text-slate-900 dark:text-white">{r.employeeName}</div>
-                    <div className="text-[11px] text-slate-500">{r.employeeCode}</div>
+                    <div className="text-[11px] text-slate-500">{r.employeeCode} · {r.departmentName}</div>
                   </div>
                 ),
               },
@@ -288,6 +319,14 @@ export default function PayrollPage() {
                   <div className="flex items-center gap-1.5">
                     <button
                       type="button"
+                      aria-label={`Preview payslip for ${r.employeeName}`}
+                      onClick={() => setPreviewPayslip(r)}
+                      className="inline-flex items-center gap-1 rounded border border-slate-200 px-2 py-1 text-xs font-medium hover:bg-slate-100 dark:border-slate-700"
+                    >
+                      <Eye className="h-3.5 w-3.5" /> Preview
+                    </button>
+                    <button
+                      type="button"
                       aria-label={`Download payslip PDF for ${r.employeeName}`}
                       onClick={() => handleDownloadPayslip(r.id)}
                       className="inline-flex items-center gap-1 rounded border border-slate-200 px-2 py-1 text-xs font-medium hover:bg-slate-100 dark:border-slate-700"
@@ -299,7 +338,7 @@ export default function PayrollPage() {
                         type="button"
                         aria-label={`Mark payroll paid for ${r.employeeName}`}
                         onClick={() => handleMarkPaid(r.id)}
-                        className="inline-flex items-center gap-1 rounded bg-emerald-50 px-2 py-1 text-xs font-medium text-emerald-700 hover:bg-emerald-100 dark:bg-emerald-950/60 dark:text-emerald-300"
+                        className="inline-flex items-center gap-1 rounded bg-emerald-50 px-2 py-1 text-xs font-medium text-green-700 hover:bg-emerald-100 dark:bg-emerald-950/60 dark:text-emerald-300"
                       >
                         <CheckCircle2 className="h-3.5 w-3.5" /> Pay
                       </button>
@@ -329,7 +368,7 @@ export default function PayrollPage() {
                     <option key={emp.id} value={emp.id}>{emp.employeeCode} — {emp.fullName}</option>
                   ))}
                 </SelectField>
-                <button type="button" onClick={loadComponents} className="rounded-lg bg-brand-600 px-4 py-2 text-sm font-medium text-white hover:bg-brand-700">
+                <button type="button" onClick={() => loadComponents()} className="rounded-lg bg-brand-600 px-4 py-2 text-xs font-semibold text-white hover:bg-brand-700">
                   Load Structure
                 </button>
               </div>
@@ -365,16 +404,85 @@ export default function PayrollPage() {
         </div>
       )}
 
+      {/* Payslip Statement Preview Modal */}
+      <Modal
+        isOpen={Boolean(previewPayslip)}
+        onClose={() => setPreviewPayslip(null)}
+        title="Salary Payslip Statement"
+        subtitle={previewPayslip ? `Pay Period ${previewPayslip.payYear}-${String(previewPayslip.payMonth).padStart(2, '0')}` : ''}
+        size="md"
+      >
+        {previewPayslip && (
+          <div className="space-y-5">
+            <div className="flex items-start justify-between rounded-xl border border-slate-200 bg-slate-50 p-4 dark:border-slate-800 dark:bg-slate-800/40">
+              <BrandLogo size="sm" />
+              <StatusBadge label={previewPayslip.status} variant={statusToVariant(previewPayslip.status)} />
+            </div>
+
+            <div className="grid grid-cols-2 gap-3 text-xs">
+              <div>
+                <p className="text-slate-500">Employee</p>
+                <p className="font-semibold text-slate-900 dark:text-white">{previewPayslip.employeeName}</p>
+                <p className="font-mono text-[11px] text-slate-500">{previewPayslip.employeeCode}</p>
+              </div>
+              <div className="text-right">
+                <p className="text-slate-500">Department & Attendance</p>
+                <p className="font-semibold text-slate-900 dark:text-white">{previewPayslip.departmentName}</p>
+                <p className="tabular-nums text-slate-500">
+                  {previewPayslip.presentDays} / {previewPayslip.workingDays} working days
+                </p>
+              </div>
+            </div>
+
+            <div className="divide-y divide-slate-100 rounded-xl border border-slate-200 text-xs dark:divide-slate-800 dark:border-slate-800">
+              <div className="flex justify-between px-4 py-2.5">
+                <span className="text-slate-600 dark:text-slate-300">Basic Salary</span>
+                <span className="font-medium tabular-nums text-slate-900 dark:text-white">{formatCurrency(previewPayslip.basicSalary)}</span>
+              </div>
+              <div className="flex justify-between px-4 py-2.5">
+                <span className="text-slate-600 dark:text-slate-300">Total Allowances</span>
+                <span className="font-medium tabular-nums text-green-600">+{formatCurrency(previewPayslip.totalAllowances)}</span>
+              </div>
+              <div className="flex justify-between px-4 py-2.5">
+                <span className="text-slate-600 dark:text-slate-300">Deductions</span>
+                <span className="font-medium tabular-nums text-red-600">-{formatCurrency(previewPayslip.totalDeductions)}</span>
+              </div>
+              <div className="flex justify-between px-4 py-2.5">
+                <span className="text-slate-600 dark:text-slate-300">Income Tax Withholding</span>
+                <span className="font-medium tabular-nums text-red-600">-{formatCurrency(previewPayslip.taxAmount)}</span>
+              </div>
+              <div className="flex justify-between bg-slate-50 px-4 py-3 font-bold dark:bg-slate-800/50">
+                <span className="text-slate-900 dark:text-white">Net Take-Home Pay</span>
+                <span className="text-base tabular-nums text-navy-900 dark:text-white">{formatCurrency(previewPayslip.netSalary)}</span>
+              </div>
+            </div>
+
+            <div className="flex items-center justify-between text-[11px] text-slate-500">
+              <span>Processed {formatTimestamp(previewPayslip.processedAt)}</span>
+              <button
+                type="button"
+                onClick={() => handleDownloadPayslip(previewPayslip.id)}
+                className="inline-flex items-center gap-1.5 rounded-lg bg-navy-900 px-3.5 py-2 text-xs font-semibold text-white hover:bg-navy-800 dark:bg-brand-600"
+              >
+                <Download className="h-3.5 w-3.5" /> Download PDF Payslip
+              </button>
+            </div>
+          </div>
+        )}
+      </Modal>
+
       <Modal isOpen={processModalOpen} onClose={() => setProcessModalOpen(false)} title="Process Monthly Payroll" size="sm">
         <form onSubmit={handleProcessPayroll} className="space-y-4">
-          <TextField label="Year" type="number" required value={processForm.payYear} onChange={(e) => setProcessForm({ ...processForm, payYear: e.target.value })} />
-          <TextField label="Month (1-12)" type="number" min="1" max="12" required value={processForm.payMonth} onChange={(e) => setProcessForm({ ...processForm, payMonth: e.target.value })} />
-          <SelectField label="Employee Scope" value={processForm.employeeId} onChange={(e) => setProcessForm({ ...processForm, employeeId: e.target.value })}>
-            <option value="">All ACTIVE Employees</option>
+          <SelectField label="Employee (leave blank for all active)" value={processForm.employeeId} onChange={(e) => setProcessForm({ ...processForm, employeeId: e.target.value })}>
+            <option value="">All Active Employees (Batch)</option>
             {employees.map((emp) => (
               <option key={emp.id} value={emp.id}>{emp.employeeCode} — {emp.fullName}</option>
             ))}
           </SelectField>
+          <div className="grid grid-cols-2 gap-3">
+            <TextField label="Year" type="number" required value={processForm.payYear} onChange={(e) => setProcessForm({ ...processForm, payYear: e.target.value })} />
+            <TextField label="Month" type="number" min="1" max="12" required value={processForm.payMonth} onChange={(e) => setProcessForm({ ...processForm, payMonth: e.target.value })} />
+          </div>
           <div className="flex justify-end gap-2">
             <button type="button" onClick={() => setProcessModalOpen(false)} className="rounded-lg border border-slate-200 px-4 py-2 text-sm dark:border-slate-700">Cancel</button>
             <button type="submit" className="rounded-lg bg-brand-600 px-4 py-2 text-sm font-medium text-white hover:bg-brand-700">Run Payroll</button>

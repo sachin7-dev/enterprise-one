@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from 'react';
-import { KeyRound, Lock, LogOut, Pencil, Plus, Shield, Trash2, Unlock } from 'lucide-react';
+import { KeyRound, Lock, LogOut, Moon, Pencil, Plus, Shield, Sun, Trash2, Unlock } from 'lucide-react';
 import { authApi, userAdminApi } from '../api/authApi';
 import Card from '../components/common/Card';
 import ConfirmDialog from '../components/common/ConfirmDialog';
@@ -10,6 +10,7 @@ import Modal from '../components/common/Modal';
 import PageHeader from '../components/common/PageHeader';
 import StatusBadge from '../components/common/StatusBadge';
 import { useAuth } from '../context/AuthContext';
+import { useOptionalTheme } from '../context/ThemeContext';
 import { useToast } from '../context/ToastContext';
 import { formatTimestamp } from '../utils/formatters';
 
@@ -17,6 +18,7 @@ const ALL_ROLES = ['ROLE_ADMIN', 'ROLE_HR', 'ROLE_MANAGER', 'ROLE_EMPLOYEE', 'RO
 
 export default function SecurityPage() {
   const { user, hasAnyRole, logout } = useAuth();
+  const themeCtx = useOptionalTheme();
   const { showToast } = useToast();
   const isAdmin = hasAnyRole('ADMIN');
   const [confirmState, setConfirmState] = useState(null);
@@ -240,7 +242,35 @@ export default function SecurityPage() {
 
       {tab === 'account' && (
         <div className="grid grid-cols-1 gap-6 lg:grid-cols-12">
-          <div className="lg:col-span-5">
+          <div className="space-y-6 lg:col-span-5">
+            {themeCtx && (
+              <Card title="Workspace Appearance" subtitle="Choose light or dark theme preference for this browser">
+                <div className="grid grid-cols-2 gap-3">
+                  <button
+                    type="button"
+                    onClick={() => themeCtx.setTheme('light')}
+                    className={`flex items-center justify-center gap-2 rounded-lg border px-3 py-2.5 text-sm font-medium transition-colors ${
+                      themeCtx.theme === 'light'
+                        ? 'border-brand-600 bg-brand-50 text-brand-700 dark:bg-brand-600/20 dark:text-brand-200'
+                        : 'border-slate-200 bg-white text-slate-600 hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-300'
+                    }`}
+                  >
+                    <Sun className="h-4 w-4" /> Light Mode
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => themeCtx.setTheme('dark')}
+                    className={`flex items-center justify-center gap-2 rounded-lg border px-3 py-2.5 text-sm font-medium transition-colors ${
+                      themeCtx.theme === 'dark'
+                        ? 'border-brand-600 bg-brand-50 text-brand-700 dark:bg-brand-600/20 dark:text-brand-200'
+                        : 'border-slate-200 bg-white text-slate-600 hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-300'
+                    }`}
+                  >
+                    <Moon className="h-4 w-4" /> Dark Mode
+                  </button>
+                </div>
+              </Card>
+            )}
             <Card title="Change Password" subtitle="Revokes other active refresh sessions on update">
               <form onSubmit={handleChangePassword} className="space-y-4">
                 <input

@@ -64,11 +64,11 @@ enterprise-one/
 │   ├── package.json
 │   └── src/
 │       ├── api/                 # Axios clients + auto JWT refresh + blob download
-│       ├── components/          # DataTable, Modal, ConfirmDialog, ErrorBoundary, FormFields, Sidebar, Topbar
+│       ├── components/          # DataTable, Modal, ConfirmDialog, BrandLogo, PublicLayout, AuthLayout, Sidebar, Topbar
 │       ├── context/             # AuthContext, ThemeContext (light/dark), ToastContext
-│       ├── pages/               # Lazy-loaded ERP modules, Recharts Analytics & NotFoundPage
+│       ├── pages/               # Public SaaS pages, Auth flows, Executive Dashboard, Kanban, Calendar, Finance & System views
 │       ├── routes/              # React Router & RBAC ProtectedRoute
-│       └── test/                # Vitest + React Testing Library suites
+│       └── test/                # Vitest + React Testing Library suites (4 suites, 19 tests)
 ├── .github/workflows/
 │   └── ci.yml                   # Automated backend & frontend CI checks
 ├── docker/
@@ -283,7 +283,7 @@ cd frontend
 npm test
 npm run build
 ```
-- Verified **13 Vitest tests passing** across 3 suites (`AuthAndRouting.test.jsx`, `ComponentsAndSecurity.test.jsx`, `ClientAndFormatters.test.js`) and code-split Vite production bundle (`dist/`).
+- Verified **19 Vitest tests passing** across 4 suites (`AuthAndRouting.test.jsx`, `ComponentsAndSecurity.test.jsx`, `PublicAndShell.test.jsx`, `ClientAndFormatters.test.js`) and code-split Vite production bundle (`dist/`).
 
 ---
 

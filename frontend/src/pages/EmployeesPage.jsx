@@ -1,17 +1,29 @@
 import { useCallback, useEffect, useState } from 'react';
-import { Building, Pencil, Plus, Trash2, UserMinus } from 'lucide-react';
+import { Link } from 'react-router-dom';
+import {
+  Eye,
+  LayoutGrid,
+  Mail,
+  Pencil,
+  Phone,
+  Plus,
+  Table2,
+  Trash2,
+  UserMinus,
+} from 'lucide-react';
 import { employeeApi } from '../api/employeeApi';
 import ConfirmDialog from '../components/common/ConfirmDialog';
 import DataTable from '../components/common/DataTable';
 import ErrorAlert from '../components/common/ErrorAlert';
 import { SelectField, TextareaField, TextField } from '../components/common/FormFields';
+import LoadingSpinner from '../components/common/LoadingSpinner';
 import Modal from '../components/common/Modal';
 import PageHeader from '../components/common/PageHeader';
 import SearchFilterBar from '../components/common/SearchFilterBar';
 import StatusBadge from '../components/common/StatusBadge';
 import { useAuth } from '../context/AuthContext';
 import { useToast } from '../context/ToastContext';
-import { formatCurrency, statusToVariant } from '../utils/formatters';
+import { formatCurrency, formatNumber, statusToVariant } from '../utils/formatters';
 
 const STATUS_OPTIONS = [
   { value: '', label: 'All Statuses' },
@@ -19,6 +31,13 @@ const STATUS_OPTIONS = [
   { value: 'ON_LEAVE', label: 'On Leave' },
   { value: 'RESIGNED', label: 'Resigned' },
   { value: 'TERMINATED', label: 'Terminated' },
+];
+
+const SORT_OPTIONS = [
+  { value: 'id:desc', label: 'Newest First' },
+  { value: 'firstName:asc', label: 'Name (A → Z)' },
+  { value: 'employeeCode:asc', label: 'Employee ID' },
+  { value: 'joiningDate:desc', label: 'Recent Join Date' },
 ];
 
 const EMPTY_EMP = {
@@ -40,71 +59,62 @@ export default function EmployeesPage() {
   const { hasAnyRole } = useAuth();
   const { showToast } = useToast();
   const canManage = hasAnyRole('ADMIN', 'HR');
-  const [confirmState, setConfirmState] = useState(null);
-  const [confirming, setConfirming] = useState(false);
 
-  const [tab, setTab] = useState('employees');
+  const [viewMode, setViewMode] = useState('table');
   const [departments, setDepartments] = useState([]);
   const [designations, setDesignations] = useState([]);
-  const [allEmployees, setAllEmployees] = useState([]);
   const [employeesData, setEmployeesData] = useState({ items: [], page: 0, totalPages: 0, totalElements: 0 });
 
   const [query, setQuery] = useState('');
   const [debouncedQuery, setDebouncedQuery] = useState('');
   const [deptFilter, setDeptFilter] = useState('');
   const [statusFilter, setStatusFilter] = useState('');
+  const [sortOption, setSortOption] = useState('id:desc');
   const [page, setPage] = useState(0);
-  const [loading, setLoading] = useState(true);
+  const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
 
   const [empModalOpen, setEmpModalOpen] = useState(false);
   const [editingEmp, setEditingEmp] = useState(null);
   const [empForm, setEmpForm] = useState(EMPTY_EMP);
 
-  const [deptModalOpen, setDeptModalOpen] = useState(false);
-  const [editingDept, setEditingDept] = useState(null);
-  const [deptForm, setDeptForm] = useState({ code: '', name: '', description: '', managerEmployeeId: '', active: true });
-
-  const [desigModalOpen, setDesigModalOpen] = useState(false);
-  const [editingDesig, setEditingDesig] = useState(null);
-  const [desigForm, setDesigForm] = useState({ code: '', title: '', gradeLevel: 1, description: '', active: true });
-
   const [resignTarget, setResignTarget] = useState(null);
   const [resignDate, setResignDate] = useState('');
   const [saving, setSaving] = useState(false);
+  const [confirmState, setConfirmState] = useState(null);
+  const [confirming, setConfirming] = useState(false);
 
   const loadReferenceData = useCallback(async () => {
     try {
-      const [deptRes, desigRes, empListRes] = await Promise.all([
+      const [deptRes, desigRes] = await Promise.all([
         employeeApi.listDepartments(),
         employeeApi.listDesignations(),
-        employeeApi.searchEmployees({ page: 0, size: 100 }),
       ]);
       setDepartments(deptRes.data || []);
       setDesignations(desigRes.data || []);
-      setAllEmployees(empListRes.data?.items || []);
     } catch (err) {
       setError(err.message);
     }
   }, []);
 
   useEffect(() => {
-    const timer = setTimeout(() => {
-      setDebouncedQuery(query);
-    }, 250);
+    const timer = setTimeout(() => setDebouncedQuery(query), 250);
     return () => clearTimeout(timer);
   }, [query]);
 
   const loadEmployees = useCallback(async () => {
     setLoading(true);
     setError('');
+    const [sortBy, sortDir] = sortOption.split(':');
     try {
       const res = await employeeApi.searchEmployees({
         query: debouncedQuery.trim() || undefined,
         departmentId: deptFilter || undefined,
         status: statusFilter || undefined,
+        sortBy,
+        sortDir,
         page,
-        size: 10,
+        size: 12,
       });
       setEmployeesData(res.data);
     } catch (err) {
@@ -112,17 +122,15 @@ export default function EmployeesPage() {
     } finally {
       setLoading(false);
     }
-  }, [debouncedQuery, deptFilter, statusFilter, page]);
+  }, [debouncedQuery, deptFilter, statusFilter, sortOption, page]);
 
   useEffect(() => {
     loadReferenceData();
   }, [loadReferenceData]);
 
   useEffect(() => {
-    if (tab === 'employees') {
-      loadEmployees();
-    }
-  }, [tab, loadEmployees]);
+    loadEmployees();
+  }, [loadEmployees]);
 
   const openCreateEmployee = () => {
     setEditingEmp(null);
@@ -174,11 +182,13 @@ export default function EmployeesPage() {
       };
       if (editingEmp) {
         await employeeApi.updateEmployee(editingEmp.id, payload);
+        showToast(`Updated profile for ${payload.firstName} ${payload.lastName}.`);
       } else {
         await employeeApi.createEmployee(payload);
+        showToast(`Created employee ${payload.firstName} ${payload.lastName}.`);
       }
       setEmpModalOpen(false);
-      await Promise.all([loadEmployees(), loadReferenceData()]);
+      await loadEmployees();
     } catch (err) {
       setError(err.message);
     } finally {
@@ -196,7 +206,7 @@ export default function EmployeesPage() {
       setResignTarget(null);
       setResignDate('');
       showToast('Resignation recorded.');
-      await Promise.all([loadEmployees(), loadReferenceData()]);
+      await loadEmployees();
     } catch (err) {
       setError(err.message);
     } finally {
@@ -204,14 +214,15 @@ export default function EmployeesPage() {
     }
   };
 
-  const confirmAction = async () => {
-    if (!confirmState?.action) return;
+  const confirmDelete = async () => {
+    if (!confirmState) return;
     setConfirming(true);
     setError('');
     try {
-      await confirmState.action();
-      if (confirmState.toast) showToast(confirmState.toast);
+      await employeeApi.deleteEmployee(confirmState.id);
+      showToast(`Deleted employee ${confirmState.fullName}.`, 'info');
       setConfirmState(null);
+      await loadEmployees();
     } catch (err) {
       setError(err.message);
       setConfirmState(null);
@@ -220,393 +231,308 @@ export default function EmployeesPage() {
     }
   };
 
-  const requestDeleteEmployee = (emp) => {
-    setConfirmState({
-      title: 'Delete Employee Record',
-      message: `Permanently delete employee ${emp.fullName} (${emp.employeeCode})? This cannot be undone.`,
-      confirmLabel: 'Delete Employee',
-      toast: `Deleted employee ${emp.fullName}.`,
-      action: async () => {
-        await employeeApi.deleteEmployee(emp.id);
-        await Promise.all([loadEmployees(), loadReferenceData()]);
-      },
-    });
-  };
-
-  const saveDepartment = async (e) => {
-    e.preventDefault();
-    setSaving(true);
-    setError('');
-    try {
-      const payload = {
-        code: deptForm.code.trim(),
-        name: deptForm.name.trim(),
-        description: deptForm.description || null,
-        managerEmployeeId: deptForm.managerEmployeeId ? Number(deptForm.managerEmployeeId) : null,
-        active: deptForm.active,
-      };
-      if (editingDept) {
-        await employeeApi.updateDepartment(editingDept.id, payload);
-      } else {
-        await employeeApi.createDepartment(payload);
-      }
-      setDeptModalOpen(false);
-      showToast(editingDept ? 'Department updated.' : 'Department created.');
-      await loadReferenceData();
-    } catch (err) {
-      setError(err.message);
-    } finally {
-      setSaving(false);
-    }
-  };
-
-  const requestDeleteDepartment = (dept) => {
-    setConfirmState({
-      title: 'Delete Department',
-      message: `Delete department "${dept.name}" (${dept.code})?`,
-      confirmLabel: 'Delete Department',
-      toast: `Deleted department ${dept.name}.`,
-      action: async () => {
-        await employeeApi.deleteDepartment(dept.id);
-        await loadReferenceData();
-      },
-    });
-  };
-
-  const saveDesignation = async (e) => {
-    e.preventDefault();
-    setSaving(true);
-    setError('');
-    try {
-      const payload = { ...desigForm, gradeLevel: Number(desigForm.gradeLevel) };
-      if (editingDesig) {
-        await employeeApi.updateDesignation(editingDesig.id, payload);
-      } else {
-        await employeeApi.createDesignation(payload);
-      }
-      setDesigModalOpen(false);
-      showToast(editingDesig ? 'Designation updated.' : 'Designation created.');
-      await loadReferenceData();
-    } catch (err) {
-      setError(err.message);
-    } finally {
-      setSaving(false);
-    }
-  };
-
-  const requestDeleteDesignation = (desig) => {
-    setConfirmState({
-      title: 'Delete Designation',
-      message: `Delete designation "${desig.title}" (${desig.code})?`,
-      confirmLabel: 'Delete Designation',
-      toast: `Deleted designation ${desig.title}.`,
-      action: async () => {
-        await employeeApi.deleteDesignation(desig.id);
-        await loadReferenceData();
-      },
-    });
-  };
-
   const employeeColumns = [
-    { key: 'employeeCode', label: 'Emp ID' },
-    { key: 'fullName', label: 'Name' },
-    { key: 'workEmail', label: 'Work Email' },
+    {
+      key: 'employeeCode',
+      label: 'Emp ID',
+      render: (r) => (
+        <Link to={`/employees/${r.id}`} className="font-mono text-xs font-semibold text-brand-600 hover:underline dark:text-brand-300">
+          {r.employeeCode}
+        </Link>
+      ),
+    },
+    {
+      key: 'fullName',
+      label: 'Employee',
+      render: (r) => (
+        <Link to={`/employees/${r.id}`} className="flex items-center gap-2.5 group">
+          <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-navy-900 text-[10px] font-bold uppercase text-white dark:bg-brand-600">
+            {r.firstName?.[0]}{r.lastName?.[0]}
+          </span>
+          <div>
+            <p className="font-medium text-slate-900 group-hover:text-brand-600 dark:text-white dark:group-hover:text-brand-300">
+              {r.fullName}
+            </p>
+            <p className="text-[11px] text-slate-500">{r.workEmail}</p>
+          </div>
+        </Link>
+      ),
+    },
     { key: 'departmentName', label: 'Department' },
-    { key: 'designationTitle', label: 'Designation' },
+    { key: 'designationTitle', label: 'Role / Title' },
+    { key: 'joiningDate', label: 'Joined' },
     { key: 'baseSalary', label: 'Base Salary', align: 'right', render: (r) => formatCurrency(r.baseSalary) },
     {
       key: 'employmentStatus',
       label: 'Status',
       render: (r) => <StatusBadge label={r.employmentStatus} variant={statusToVariant(r.employmentStatus)} />,
     },
-    ...(canManage
-      ? [
-          {
-            key: 'actions',
-            label: 'Actions',
-            render: (r) => (
-              <div className="flex items-center gap-1.5">
+    {
+      key: 'actions',
+      label: 'Actions',
+      render: (r) => (
+        <div className="flex items-center gap-1">
+          <Link
+            to={`/employees/${r.id}`}
+            aria-label={`View profile for ${r.fullName}`}
+            title="View Profile Details"
+            className="rounded p-1.5 text-slate-500 hover:bg-slate-100 hover:text-brand-600 dark:hover:bg-slate-800"
+          >
+            <Eye className="h-4 w-4" />
+          </Link>
+          {canManage && (
+            <>
+              <button
+                type="button"
+                onClick={() => openEditEmployee(r)}
+                aria-label={`Edit employee ${r.fullName}`}
+                title="Edit employee"
+                className="rounded p-1.5 text-slate-500 hover:bg-slate-100 hover:text-brand-600 dark:hover:bg-slate-800"
+              >
+                <Pencil className="h-4 w-4" />
+              </button>
+              {r.employmentStatus === 'ACTIVE' && (
                 <button
                   type="button"
-                  onClick={() => openEditEmployee(r)}
-                  aria-label={`Edit employee ${r.fullName}`}
-                  title="Edit employee"
-                  className="rounded p-1.5 text-slate-500 hover:bg-slate-100 hover:text-brand-600 dark:hover:bg-slate-800"
+                  onClick={() => {
+                    setResignTarget(r);
+                    setResignDate(new Date().toISOString().slice(0, 10));
+                  }}
+                  aria-label={`Record resignation for ${r.fullName}`}
+                  title="Record resignation"
+                  className="rounded p-1.5 text-slate-500 hover:bg-amber-50 hover:text-amber-600 dark:hover:bg-slate-800"
                 >
-                  <Pencil className="h-4 w-4" />
+                  <UserMinus className="h-4 w-4" />
                 </button>
-                {r.employmentStatus === 'ACTIVE' && (
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setResignTarget(r);
-                      setResignDate(new Date().toISOString().slice(0, 10));
-                    }}
-                    aria-label={`Record resignation for ${r.fullName}`}
-                    title="Record resignation"
-                    className="rounded p-1.5 text-slate-500 hover:bg-amber-50 hover:text-amber-600 dark:hover:bg-slate-800"
-                  >
-                    <UserMinus className="h-4 w-4" />
-                  </button>
-                )}
-                <button
-                  type="button"
-                  onClick={() => requestDeleteEmployee(r)}
-                  aria-label={`Delete employee ${r.fullName}`}
-                  title="Delete employee"
-                  className="rounded p-1.5 text-slate-500 hover:bg-rose-50 hover:text-rose-600 dark:hover:bg-slate-800"
-                >
-                  <Trash2 className="h-4 w-4" />
-                </button>
-              </div>
-            ),
-          },
-        ]
-      : []),
+              )}
+              <button
+                type="button"
+                onClick={() => setConfirmState(r)}
+                aria-label={`Delete employee ${r.fullName}`}
+                title="Delete employee"
+                className="rounded p-1.5 text-slate-500 hover:bg-rose-50 hover:text-rose-600 dark:hover:bg-slate-800"
+              >
+                <Trash2 className="h-4 w-4" />
+              </button>
+            </>
+          )}
+        </div>
+      ),
+    },
   ];
 
   return (
-    <div className="space-y-6">
+    <div className="mx-auto max-w-7xl space-y-6">
       <PageHeader
-        title="Employees & Organization"
-        description="Manage employee profiles, departments, designations, and employment lifecycle."
+        title="Employee Directory"
+        description={`${formatNumber(employeesData.totalElements)} workforce profiles across ${departments.length} departments.`}
         actions={
-          canManage && (
-            <>
-              {tab === 'employees' && (
-                <button
-                  type="button"
-                  onClick={openCreateEmployee}
-                  className="inline-flex items-center gap-2 rounded-lg bg-brand-600 px-4 py-2 text-sm font-medium text-white hover:bg-brand-700"
-                >
-                  <Plus className="h-4 w-4" />
-                  Add Employee
-                </button>
-              )}
-              {tab === 'departments' && (
-                <button
-                  type="button"
-                  onClick={() => {
-                    setEditingDept(null);
-                    setDeptForm({ code: '', name: '', description: '', managerEmployeeId: '', active: true });
-                    setDeptModalOpen(true);
-                  }}
-                  className="inline-flex items-center gap-2 rounded-lg bg-brand-600 px-4 py-2 text-sm font-medium text-white hover:bg-brand-700"
-                >
-                  <Building className="h-4 w-4" />
-                  Add Department
-                </button>
-              )}
-              {tab === 'designations' && (
-                <button
-                  type="button"
-                  onClick={() => {
-                    setEditingDesig(null);
-                    setDesigForm({ code: '', title: '', gradeLevel: 1, description: '', active: true });
-                    setDesigModalOpen(true);
-                  }}
-                  className="inline-flex items-center gap-2 rounded-lg bg-brand-600 px-4 py-2 text-sm font-medium text-white hover:bg-brand-700"
-                >
-                  <Plus className="h-4 w-4" />
-                  Add Designation
-                </button>
-              )}
-            </>
-          )
+          <div className="flex flex-wrap items-center gap-2">
+            <div className="inline-flex rounded-lg border border-slate-200 bg-white p-0.5 dark:border-slate-700 dark:bg-slate-900">
+              <button
+                type="button"
+                onClick={() => setViewMode('table')}
+                aria-label="Table view"
+                className={`inline-flex items-center gap-1 rounded-md px-2.5 py-1.5 text-xs font-medium ${
+                  viewMode === 'table' ? 'bg-navy-900 text-white dark:bg-brand-600' : 'text-slate-600 dark:text-slate-300'
+                }`}
+              >
+                <Table2 className="h-3.5 w-3.5" /> Table
+              </button>
+              <button
+                type="button"
+                onClick={() => setViewMode('cards')}
+                aria-label="Card grid view"
+                className={`inline-flex items-center gap-1 rounded-md px-2.5 py-1.5 text-xs font-medium ${
+                  viewMode === 'cards' ? 'bg-navy-900 text-white dark:bg-brand-600' : 'text-slate-600 dark:text-slate-300'
+                }`}
+              >
+                <LayoutGrid className="h-3.5 w-3.5" /> Cards
+              </button>
+            </div>
+            {canManage && (
+              <button
+                type="button"
+                onClick={openCreateEmployee}
+                className="inline-flex items-center gap-1.5 rounded-lg bg-brand-600 px-4 py-2 text-xs font-semibold text-white shadow-sm hover:bg-brand-700"
+              >
+                <Plus className="h-4 w-4" />
+                Add Employee
+              </button>
+            )}
+          </div>
         }
       />
 
-      <div className="flex flex-wrap gap-2 border-b border-slate-200 pb-3 dark:border-slate-800">
-        {[
-          { id: 'employees', label: 'Employees' },
-          { id: 'departments', label: `Departments (${departments.length})` },
-          { id: 'designations', label: `Designations (${designations.length})` },
-        ].map((t) => (
-          <button
-            key={t.id}
-            type="button"
-            onClick={() => {
-              setTab(t.id);
-              setPage(0);
-            }}
-            className={`rounded-lg px-3.5 py-2 text-sm font-medium ${
-              tab === t.id
-                ? 'bg-brand-600 text-white'
-                : 'bg-white text-slate-600 hover:bg-slate-100 dark:bg-slate-900 dark:text-slate-300 dark:hover:bg-slate-800'
-            }`}
-          >
-            {t.label}
-          </button>
-        ))}
-      </div>
-
       {error && <ErrorAlert message={error} />}
 
-      {tab === 'employees' && (
+      <SearchFilterBar
+        searchValue={query}
+        onSearchChange={(val) => {
+          setQuery(val);
+          setPage(0);
+        }}
+        searchPlaceholder="Search by name, EMP ID, or email..."
+      >
+        <select
+          id="emp-dept-filter"
+          name="departmentId"
+          aria-label="Filter by department"
+          value={deptFilter}
+          onChange={(e) => {
+            setDeptFilter(e.target.value);
+            setPage(0);
+          }}
+          className="rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 text-xs font-medium dark:border-slate-700 dark:bg-slate-800 dark:text-white"
+        >
+          <option value="">All Departments</option>
+          {departments.map((d) => (
+            <option key={d.id} value={d.id}>{d.name}</option>
+          ))}
+        </select>
+
+        <select
+          id="emp-status-filter"
+          name="employmentStatus"
+          aria-label="Filter by employment status"
+          value={statusFilter}
+          onChange={(e) => {
+            setStatusFilter(e.target.value);
+            setPage(0);
+          }}
+          className="rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 text-xs font-medium dark:border-slate-700 dark:bg-slate-800 dark:text-white"
+        >
+          {STATUS_OPTIONS.map((opt) => (
+            <option key={opt.value} value={opt.value}>{opt.label}</option>
+          ))}
+        </select>
+
+        <select
+          id="emp-sort-filter"
+          name="sort"
+          aria-label="Sort employees"
+          value={sortOption}
+          onChange={(e) => {
+            setSortOption(e.target.value);
+            setPage(0);
+          }}
+          className="rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 text-xs font-medium dark:border-slate-700 dark:bg-slate-800 dark:text-white"
+        >
+          {SORT_OPTIONS.map((opt) => (
+            <option key={opt.value} value={opt.value}>{opt.label}</option>
+          ))}
+        </select>
+      </SearchFilterBar>
+
+      {viewMode === 'table' ? (
+        <DataTable
+          columns={employeeColumns}
+          rows={employeesData.items}
+          loading={loading}
+          page={employeesData.page}
+          totalPages={employeesData.totalPages}
+          totalElements={employeesData.totalElements}
+          onPageChange={setPage}
+        />
+      ) : (
         <div className="space-y-4">
-          <SearchFilterBar
-            searchValue={query}
-            onSearchChange={(val) => {
-              setQuery(val);
-              setPage(0);
-            }}
-            searchPlaceholder="Search by name, code, or email..."
-          >
-            <select
-              id="emp-department-filter"
-              name="departmentId"
-              aria-label="Filter employees by department"
-              value={deptFilter}
-              onChange={(e) => {
-                setDeptFilter(e.target.value);
-                setPage(0);
-              }}
-              className="rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm dark:border-slate-700 dark:bg-slate-800 dark:text-white"
-            >
-              <option value="">All Departments</option>
-              {departments.map((d) => (
-                <option key={d.id} value={d.id}>{d.name}</option>
-              ))}
-            </select>
+          {loading && <LoadingSpinner label="Loading employee cards..." />}
+          {!loading && employeesData.items.length === 0 && (
+            <div className="rounded-xl border border-slate-200 bg-white p-10 text-center text-sm text-slate-500 dark:border-slate-800 dark:bg-slate-900">
+              No matching employees found.
+            </div>
+          )}
+          {!loading && employeesData.items.length > 0 && (
+            <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
+              {employeesData.items.map((emp) => (
+                <div
+                  key={emp.id}
+                  className="flex flex-col justify-between rounded-xl border border-slate-200 bg-white p-5 shadow-card transition-shadow hover:shadow-elevated dark:border-slate-800 dark:bg-slate-900"
+                >
+                  <div>
+                    <div className="flex items-start justify-between gap-3">
+                      <Link to={`/employees/${emp.id}`} className="flex items-center gap-3 group">
+                        <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-navy-900 text-sm font-bold uppercase text-white dark:bg-brand-600">
+                          {emp.firstName?.[0]}{emp.lastName?.[0]}
+                        </div>
+                        <div>
+                          <p className="text-sm font-semibold text-slate-900 group-hover:text-brand-600 dark:text-white dark:group-hover:text-brand-300">
+                            {emp.fullName}
+                          </p>
+                          <p className="font-mono text-[11px] text-slate-500">{emp.employeeCode}</p>
+                        </div>
+                      </Link>
+                      <StatusBadge label={emp.employmentStatus} variant={statusToVariant(emp.employmentStatus)} />
+                    </div>
 
-            <select
-              id="emp-status-filter"
-              name="employmentStatus"
-              aria-label="Filter employees by status"
-              value={statusFilter}
-              onChange={(e) => {
-                setStatusFilter(e.target.value);
-                setPage(0);
-              }}
-              className="rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm dark:border-slate-700 dark:bg-slate-800 dark:text-white"
-            >
-              {STATUS_OPTIONS.map((opt) => (
-                <option key={opt.value} value={opt.value}>{opt.label}</option>
-              ))}
-            </select>
-          </SearchFilterBar>
+                    <div className="mt-4 space-y-1.5 border-t border-slate-100 pt-3 text-xs text-slate-600 dark:border-slate-800 dark:text-slate-300">
+                      <p className="font-medium text-slate-800 dark:text-slate-200">
+                        {emp.designationTitle} · {emp.departmentName}
+                      </p>
+                      <p className="flex items-center gap-1.5 text-slate-500">
+                        <Mail className="h-3.5 w-3.5" /> {emp.workEmail}
+                      </p>
+                      {emp.phone && (
+                        <p className="flex items-center gap-1.5 text-slate-500">
+                          <Phone className="h-3.5 w-3.5" /> {emp.phone}
+                        </p>
+                      )}
+                    </div>
+                  </div>
 
-          <DataTable
-            columns={employeeColumns}
-            rows={employeesData.items}
-            loading={loading}
-            page={employeesData.page}
-            totalPages={employeesData.totalPages}
-            totalElements={employeesData.totalElements}
-            onPageChange={setPage}
-            emptyMessage="No employees match the current filters."
-          />
+                  <div className="mt-4 flex items-center justify-between border-t border-slate-100 pt-3 text-xs dark:border-slate-800">
+                    <span className="font-semibold tabular-nums text-slate-900 dark:text-white">
+                      {formatCurrency(emp.baseSalary)} <span className="font-normal text-slate-400">/ mo</span>
+                    </span>
+                    <div className="flex items-center gap-1">
+                      <Link
+                        to={`/employees/${emp.id}`}
+                        className="rounded-lg border border-slate-200 px-2.5 py-1 font-medium hover:bg-slate-50 dark:border-slate-700 dark:hover:bg-slate-800"
+                      >
+                        Profile
+                      </Link>
+                      {canManage && (
+                        <button
+                          type="button"
+                          onClick={() => openEditEmployee(emp)}
+                          aria-label={`Edit employee ${emp.fullName}`}
+                          className="rounded-lg p-1.5 text-slate-500 hover:bg-slate-100 hover:text-brand-600 dark:hover:bg-slate-800"
+                        >
+                          <Pencil className="h-3.5 w-3.5" />
+                        </button>
+                      )}
+                    </div>
+                  </div>
+                </div>
+              ))}
+            </div>
+          )}
+
+          {/* Shared Pagination Controls */}
+          <div className="flex items-center justify-between rounded-xl border border-slate-200 bg-white px-4 py-3 text-xs tabular-nums text-slate-600 dark:border-slate-800 dark:bg-slate-900 dark:text-slate-400">
+            <span>
+              Page <strong>{employeesData.page + 1}</strong> of <strong>{employeesData.totalPages || 1}</strong> ({formatNumber(employeesData.totalElements)} total)
+            </span>
+            <div className="flex gap-2">
+              <button
+                type="button"
+                disabled={page <= 0 || loading}
+                onClick={() => setPage(page - 1)}
+                className="rounded-lg border border-slate-200 px-3 py-1.5 font-medium hover:bg-slate-50 disabled:opacity-40 dark:border-slate-700"
+              >
+                Prev
+              </button>
+              <button
+                type="button"
+                disabled={page + 1 >= employeesData.totalPages || loading}
+                onClick={() => setPage(page + 1)}
+                className="rounded-lg border border-slate-200 px-3 py-1.5 font-medium hover:bg-slate-50 disabled:opacity-40 dark:border-slate-700"
+              >
+                Next
+              </button>
+            </div>
+          </div>
         </div>
-      )}
-
-      {tab === 'departments' && (
-        <DataTable
-          columns={[
-            { key: 'code', label: 'Code' },
-            { key: 'name', label: 'Department Name' },
-            { key: 'description', label: 'Description' },
-            { key: 'managerName', label: 'Manager' },
-            {
-              key: 'active',
-              label: 'Status',
-              render: (r) => <StatusBadge label={r.active ? 'ACTIVE' : 'INACTIVE'} variant={r.active ? 'success' : 'neutral'} />,
-            },
-            ...(canManage
-              ? [
-                  {
-                    key: 'actions',
-                    label: 'Actions',
-                    render: (r) => (
-                      <div className="flex gap-1.5">
-                        <button
-                          type="button"
-                          aria-label={`Edit department ${r.name}`}
-                          onClick={() => {
-                            setEditingDept(r);
-                            setDeptForm({
-                              code: r.code,
-                              name: r.name,
-                              description: r.description || '',
-                              managerEmployeeId: r.managerEmployeeId ? String(r.managerEmployeeId) : '',
-                              active: r.active,
-                            });
-                            setDeptModalOpen(true);
-                          }}
-                          className="rounded p-1.5 text-slate-500 hover:bg-slate-100 hover:text-brand-600 dark:hover:bg-slate-800"
-                        >
-                          <Pencil className="h-4 w-4" />
-                        </button>
-                        <button
-                          type="button"
-                          aria-label={`Delete department ${r.name}`}
-                          onClick={() => requestDeleteDepartment(r)}
-                          className="rounded p-1.5 text-slate-500 hover:bg-rose-50 hover:text-rose-600 dark:hover:bg-slate-800"
-                        >
-                          <Trash2 className="h-4 w-4" />
-                        </button>
-                      </div>
-                    ),
-                  },
-                ]
-              : []),
-          ]}
-          rows={departments}
-        />
-      )}
-
-      {tab === 'designations' && (
-        <DataTable
-          columns={[
-            { key: 'code', label: 'Code' },
-            { key: 'title', label: 'Title' },
-            { key: 'gradeLevel', label: 'Grade Level' },
-            { key: 'description', label: 'Description' },
-            {
-              key: 'active',
-              label: 'Status',
-              render: (r) => <StatusBadge label={r.active ? 'ACTIVE' : 'INACTIVE'} variant={r.active ? 'success' : 'neutral'} />,
-            },
-            ...(canManage
-              ? [
-                  {
-                    key: 'actions',
-                    label: 'Actions',
-                    render: (r) => (
-                      <div className="flex gap-1.5">
-                        <button
-                          type="button"
-                          aria-label={`Edit designation ${r.title}`}
-                          onClick={() => {
-                            setEditingDesig(r);
-                            setDesigForm({
-                              code: r.code,
-                              title: r.title,
-                              gradeLevel: r.gradeLevel,
-                              description: r.description || '',
-                              active: r.active,
-                            });
-                            setDesigModalOpen(true);
-                          }}
-                          className="rounded p-1.5 text-slate-500 hover:bg-slate-100 hover:text-brand-600 dark:hover:bg-slate-800"
-                        >
-                          <Pencil className="h-4 w-4" />
-                        </button>
-                        <button
-                          type="button"
-                          aria-label={`Delete designation ${r.title}`}
-                          onClick={() => requestDeleteDesignation(r)}
-                          className="rounded p-1.5 text-slate-500 hover:bg-rose-50 hover:text-rose-600 dark:hover:bg-slate-800"
-                        >
-                          <Trash2 className="h-4 w-4" />
-                        </button>
-                      </div>
-                    ),
-                  },
-                ]
-              : []),
-          ]}
-          rows={designations}
-        />
       )}
 
       {/* Employee Modal */}
@@ -645,11 +571,14 @@ export default function EmployeesPage() {
       </Modal>
 
       {/* Resignation Modal */}
-      <Modal isOpen={Boolean(resignTarget)} onClose={() => setResignTarget(null)} title="Record Resignation" size="sm">
+      <Modal
+        isOpen={Boolean(resignTarget)}
+        onClose={() => setResignTarget(null)}
+        title="Record Resignation"
+        subtitle={resignTarget ? `${resignTarget.employeeCode} — ${resignTarget.fullName}` : ''}
+        size="sm"
+      >
         <form onSubmit={submitResignation} className="space-y-4">
-          <p className="text-sm text-slate-600 dark:text-slate-300">
-            Mark <strong>{resignTarget?.fullName}</strong> ({resignTarget?.employeeCode}) as resigned.
-          </p>
           <TextField label="Resignation Date" type="date" required value={resignDate} onChange={(e) => setResignDate(e.target.value)} />
           <div className="flex justify-end gap-2">
             <button type="button" onClick={() => setResignTarget(null)} className="rounded-lg border border-slate-200 px-4 py-2 text-sm dark:border-slate-700">Cancel</button>
@@ -658,46 +587,13 @@ export default function EmployeesPage() {
         </form>
       </Modal>
 
-      {/* Department Modal */}
-      <Modal isOpen={deptModalOpen} onClose={() => setDeptModalOpen(false)} title={editingDept ? 'Edit Department' : 'Create Department'} size="md">
-        <form onSubmit={saveDepartment} className="space-y-4">
-          <TextField label="Department Code" required value={deptForm.code} onChange={(e) => setDeptForm({ ...deptForm, code: e.target.value })} placeholder="ENG" />
-          <TextField label="Department Name" required value={deptForm.name} onChange={(e) => setDeptForm({ ...deptForm, name: e.target.value })} placeholder="Engineering" />
-          <SelectField label="Department Manager (optional)" value={deptForm.managerEmployeeId} onChange={(e) => setDeptForm({ ...deptForm, managerEmployeeId: e.target.value })}>
-            <option value="">Unassigned</option>
-            {allEmployees.map((emp) => (
-              <option key={emp.id} value={emp.id}>{emp.employeeCode} — {emp.fullName}</option>
-            ))}
-          </SelectField>
-          <TextareaField label="Description" value={deptForm.description} onChange={(e) => setDeptForm({ ...deptForm, description: e.target.value })} />
-          <div className="flex justify-end gap-2">
-            <button type="button" onClick={() => setDeptModalOpen(false)} className="rounded-lg border border-slate-200 px-4 py-2 text-sm dark:border-slate-700">Cancel</button>
-            <button type="submit" disabled={saving} className="rounded-lg bg-brand-600 px-4 py-2 text-sm font-medium text-white hover:bg-brand-700">{saving ? 'Saving...' : 'Save Department'}</button>
-          </div>
-        </form>
-      </Modal>
-
-      {/* Designation Modal */}
-      <Modal isOpen={desigModalOpen} onClose={() => setDesigModalOpen(false)} title={editingDesig ? 'Edit Designation' : 'Create Designation'} size="md">
-        <form onSubmit={saveDesignation} className="space-y-4">
-          <TextField label="Code" required value={desigForm.code} onChange={(e) => setDesigForm({ ...desigForm, code: e.target.value })} placeholder="SWE" />
-          <TextField label="Title" required value={desigForm.title} onChange={(e) => setDesigForm({ ...desigForm, title: e.target.value })} placeholder="Software Engineer" />
-          <TextField label="Grade Level" type="number" min="1" required value={desigForm.gradeLevel} onChange={(e) => setDesigForm({ ...desigForm, gradeLevel: e.target.value })} />
-          <TextareaField label="Description" value={desigForm.description} onChange={(e) => setDesigForm({ ...desigForm, description: e.target.value })} />
-          <div className="flex justify-end gap-2">
-            <button type="button" onClick={() => setDesigModalOpen(false)} className="rounded-lg border border-slate-200 px-4 py-2 text-sm dark:border-slate-700">Cancel</button>
-            <button type="submit" disabled={saving} className="rounded-lg bg-brand-600 px-4 py-2 text-sm font-medium text-white hover:bg-brand-700">{saving ? 'Saving...' : 'Save Designation'}</button>
-          </div>
-        </form>
-      </Modal>
-
       <ConfirmDialog
         isOpen={Boolean(confirmState)}
         onClose={() => setConfirmState(null)}
-        onConfirm={confirmAction}
-        title={confirmState?.title}
-        message={confirmState?.message}
-        confirmLabel={confirmState?.confirmLabel}
+        onConfirm={confirmDelete}
+        title="Delete Employee Record"
+        message={confirmState ? `Permanently delete ${confirmState.fullName} (${confirmState.employeeCode})?` : ''}
+        confirmLabel="Delete Employee"
         loading={confirming}
       />
     </div>

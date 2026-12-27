@@ -28,7 +28,7 @@ export function ThemeProvider({ children }) {
   };
 
   return (
-    <ThemeContext.Provider value={{ theme, toggleTheme }}>
+    <ThemeContext.Provider value={{ theme, setTheme, toggleTheme }}>
       {children}
     </ThemeContext.Provider>
   );
@@ -40,4 +40,8 @@ export function useTheme() {
     throw new Error('useTheme must be used inside ThemeProvider');
   }
   return ctx;
+}
+
+export function useOptionalTheme() {
+  return useContext(ThemeContext);
 }

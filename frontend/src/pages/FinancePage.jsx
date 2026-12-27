@@ -1,7 +1,19 @@
 import { useCallback, useEffect, useState } from 'react';
 import { CreditCard, FilePlus2, History, Plus, Send, Trash2, XCircle } from 'lucide-react';
+import {
+  Bar,
+  BarChart,
+  CartesianGrid,
+  Legend,
+  ResponsiveContainer,
+  Tooltip,
+  XAxis,
+  YAxis,
+} from 'recharts';
+import { analyticsApi } from '../api/analyticsApi';
 import { financeApi } from '../api/financeAndReportApi';
 import { projectApi } from '../api/projectApi';
+import Card from '../components/common/Card';
 import ConfirmDialog from '../components/common/ConfirmDialog';
 import DataTable from '../components/common/DataTable';
 import ErrorAlert from '../components/common/ErrorAlert';
@@ -14,15 +26,16 @@ import { useAuth } from '../context/AuthContext';
 import { useToast } from '../context/ToastContext';
 import { formatCurrency, formatTimestamp, statusToVariant } from '../utils/formatters';
 
-export default function FinancePage() {
+export default function FinancePage({ initialTab = 'invoices' }) {
   const { hasAnyRole } = useAuth();
   const { showToast } = useToast();
   const canEditFinance = hasAnyRole('ADMIN', 'FINANCE');
   const [confirmCancelInvoice, setConfirmCancelInvoice] = useState(null);
   const [confirming, setConfirming] = useState(false);
 
-  const [tab, setTab] = useState('invoices');
+  const [tab, setTab] = useState(initialTab);
   const [summary, setSummary] = useState(null);
+  const [financialTrend, setFinancialTrend] = useState([]);
   const [projects, setProjects] = useState([]);
   const [invoicesData, setInvoicesData] = useState({ items: [], page: 0, totalPages: 0, totalElements: 0 });
   const [txData, setTxData] = useState({ items: [], page: 0, totalPages: 0, totalElements: 0 });
@@ -60,14 +73,21 @@ export default function FinancePage() {
     description: '',
   });
 
+  useEffect(() => {
+    setTab(initialTab);
+    setPage(0);
+  }, [initialTab]);
+
   const loadSummary = useCallback(async () => {
     try {
-      const [sumRes, projRes] = await Promise.all([
+      const [sumRes, projRes, trendRes] = await Promise.all([
         financeApi.getSummary({}),
         projectApi.searchProjects({ page: 0, size: 100 }),
+        analyticsApi.getDashboard(6).catch(() => null),
       ]);
       setSummary(sumRes.data);
       setProjects(projRes.data?.items || []);
+      setFinancialTrend(trendRes?.data?.financialTrend || []);
     } catch {
       // Handled gracefully
     }
@@ -277,6 +297,25 @@ export default function FinancePage() {
             <p className="mt-1 text-2xl font-bold tabular-nums text-amber-600">{formatCurrency(summary.outstandingReceivables)}</p>
           </div>
         </div>
+      )}
+
+      {financialTrend.length > 0 && (
+        <Card title="Revenue vs. Expenses Overview" subtitle="Monthly income, expenses, and payroll ledger trends">
+          <div className="h-64 w-full">
+            <ResponsiveContainer width="100%" height="100%">
+              <BarChart data={financialTrend} margin={{ top: 10, right: 12, left: 0, bottom: 12 }}>
+                <CartesianGrid strokeDasharray="3 3" stroke="#e2e8f0" vertical={false} />
+                <XAxis dataKey="month" tick={{ fontSize: 11, fill: '#64748b' }} />
+                <YAxis tick={{ fontSize: 11, fill: '#64748b' }} />
+                <Tooltip formatter={(val) => formatCurrency(val)} />
+                <Legend wrapperStyle={{ fontSize: '12px' }} />
+                <Bar dataKey="income" name="Revenue" fill="#16A34A" radius={[4, 4, 0, 0]} isAnimationActive={false} />
+                <Bar dataKey="expenses" name="Expenses" fill="#DC2626" radius={[4, 4, 0, 0]} isAnimationActive={false} />
+                <Bar dataKey="payroll" name="Payroll" fill="#2563EB" radius={[4, 4, 0, 0]} isAnimationActive={false} />
+              </BarChart>
+            </ResponsiveContainer>
+          </div>
+        </Card>
       )}
 
       <div className="flex flex-wrap gap-2 border-b border-slate-200 pb-3 dark:border-slate-800">

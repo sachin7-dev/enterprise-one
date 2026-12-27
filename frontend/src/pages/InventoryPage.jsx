@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useState } from 'react';
-import { AlertTriangle, ArrowDownUp, Pencil, Plus, Trash2, Truck } from 'lucide-react';
+import { Link } from 'react-router-dom';
+import { AlertTriangle, ArrowDownUp, Eye, Package, Pencil, Plus, Truck } from 'lucide-react';
 import { inventoryApi } from '../api/inventoryApi';
-import ConfirmDialog from '../components/common/ConfirmDialog';
 import DataTable from '../components/common/DataTable';
 import ErrorAlert from '../components/common/ErrorAlert';
 import { SelectField, TextareaField, TextField } from '../components/common/FormFields';
@@ -11,25 +11,21 @@ import SearchFilterBar from '../components/common/SearchFilterBar';
 import StatusBadge from '../components/common/StatusBadge';
 import { useAuth } from '../context/AuthContext';
 import { useToast } from '../context/ToastContext';
-import { formatCurrency, formatTimestamp, statusToVariant } from '../utils/formatters';
+import { formatCurrency, formatNumber, formatTimestamp, statusToVariant } from '../utils/formatters';
 
 export default function InventoryPage() {
   const { hasAnyRole } = useAuth();
   const { showToast } = useToast();
   const canManageInventory = hasAnyRole('ADMIN', 'MANAGER');
-  const canManageProcurement = hasAnyRole('ADMIN', 'MANAGER', 'FINANCE');
-  const [confirmCancelPo, setConfirmCancelPo] = useState(null);
-  const [confirming, setConfirming] = useState(false);
 
   const [tab, setTab] = useState('products');
   const [productsData, setProductsData] = useState({ items: [], page: 0, totalPages: 0, totalElements: 0 });
-  const [allProducts, setAllProducts] = useState([]);
   const [lowStockAlerts, setLowStockAlerts] = useState([]);
   const [suppliers, setSuppliers] = useState([]);
-  const [poData, setPoData] = useState({ items: [], page: 0, totalPages: 0, totalElements: 0 });
   const [txData, setTxData] = useState({ items: [], page: 0, totalPages: 0, totalElements: 0 });
 
   const [query, setQuery] = useState('');
+  const [debouncedQuery, setDebouncedQuery] = useState('');
   const [lowStockOnly, setLowStockOnly] = useState(false);
   const [page, setPage] = useState(0);
   const [loading, setLoading] = useState(false);
@@ -38,40 +34,44 @@ export default function InventoryPage() {
   const [productModalOpen, setProductModalOpen] = useState(false);
   const [editingProduct, setEditingProduct] = useState(null);
   const [productForm, setProductForm] = useState({
-    sku: '', name: '', category: '', description: '', supplierId: '',
-    unitPrice: '', initialStock: '0', reorderLevel: '10', unitOfMeasure: 'UNIT',
+    sku: '',
+    name: '',
+    category: 'HARDWARE',
+    description: '',
+    supplierId: '',
+    unitPrice: '0.00',
+    initialStock: '0',
+    reorderLevel: '10',
+    unitOfMeasure: 'UNITS',
   });
 
   const [stockTarget, setStockTarget] = useState(null);
-  const [stockForm, setStockForm] = useState({ transactionType: 'STOCK_IN', quantityDelta: '1', referenceNo: '', remarks: '' });
-
-  const [supplierModalOpen, setSupplierModalOpen] = useState(false);
-  const [editingSupplier, setEditingSupplier] = useState(null);
-  const [supplierForm, setSupplierForm] = useState({
-    supplierCode: '', name: '', contactPerson: '', email: '', phone: '', address: '',
+  const [stockForm, setStockForm] = useState({
+    transactionType: 'STOCK_IN',
+    quantityDelta: '1',
+    referenceNo: '',
+    remarks: '',
   });
 
-  const [poModalOpen, setPoModalOpen] = useState(false);
-  const [poForm, setPoForm] = useState({
-    supplierId: '',
-    orderDate: new Date().toISOString().slice(0, 10),
-    expectedDeliveryDate: '',
-    notes: '',
-    items: [{ productId: '', quantity: '10', unitCost: '' }],
-  });
+  const [detailProduct, setDetailProduct] = useState(null);
+  const [detailTx, setDetailTx] = useState([]);
+  const [detailLoading, setDetailLoading] = useState(false);
+
+  useEffect(() => {
+    const t = setTimeout(() => setDebouncedQuery(query), 250);
+    return () => clearTimeout(t);
+  }, [query]);
 
   const loadReference = useCallback(async () => {
     try {
-      const [supRes, lowRes, prodListRes] = await Promise.all([
+      const [supRes, lowRes] = await Promise.all([
         inventoryApi.listSuppliers(),
         inventoryApi.listLowStock(),
-        inventoryApi.searchProducts({ page: 0, size: 100 }),
       ]);
       setSuppliers(supRes.data || []);
       setLowStockAlerts(lowRes.data || []);
-      setAllProducts(prodListRes.data?.items || []);
-    } catch {
-      // Handled gracefully
+    } catch (err) {
+      setError(err.message);
     }
   }, []);
 
@@ -81,20 +81,14 @@ export default function InventoryPage() {
     try {
       if (tab === 'products') {
         const res = await inventoryApi.searchProducts({
-          query: query.trim() || undefined,
+          query: debouncedQuery.trim() || undefined,
           lowStockOnly: lowStockOnly || undefined,
           page,
           size: 10,
         });
         setProductsData(res.data);
-      } else if (tab === 'suppliers') {
-        const res = await inventoryApi.listSuppliers();
-        setSuppliers(res.data || []);
-      } else if (tab === 'orders') {
-        const res = await inventoryApi.listPurchaseOrders({ page, size: 10 });
-        setPoData(res.data);
-      } else if (tab === 'transactions') {
-        const res = await inventoryApi.listTransactions({ page, size: 10 });
+      } else {
+        const res = await inventoryApi.listTransactions({ page, size: 12 });
         setTxData(res.data);
       }
     } catch (err) {
@@ -102,7 +96,7 @@ export default function InventoryPage() {
     } finally {
       setLoading(false);
     }
-  }, [tab, query, lowStockOnly, page]);
+  }, [tab, debouncedQuery, lowStockOnly, page]);
 
   useEffect(() => {
     loadReference();
@@ -111,6 +105,19 @@ export default function InventoryPage() {
   useEffect(() => {
     loadTab();
   }, [loadTab]);
+
+  const openProductDetails = async (product) => {
+    setDetailProduct(product);
+    setDetailLoading(true);
+    try {
+      const res = await inventoryApi.listTransactions({ productId: product.id, page: 0, size: 10 });
+      setDetailTx(res.data?.items || []);
+    } catch {
+      setDetailTx([]);
+    } finally {
+      setDetailLoading(false);
+    }
+  };
 
   const saveProduct = async (e) => {
     e.preventDefault();
@@ -123,25 +130,25 @@ export default function InventoryPage() {
         description: productForm.description || null,
         supplierId: productForm.supplierId ? Number(productForm.supplierId) : null,
         unitPrice: Number(productForm.unitPrice),
-        initialStock: Number(productForm.initialStock || 0),
-        reorderLevel: Number(productForm.reorderLevel || 0),
-        unitOfMeasure: productForm.unitOfMeasure || 'UNIT',
-        active: true,
+        initialStock: Number(productForm.initialStock),
+        reorderLevel: Number(productForm.reorderLevel),
+        unitOfMeasure: productForm.unitOfMeasure.trim() || 'UNITS',
       };
       if (editingProduct) {
         await inventoryApi.updateProduct(editingProduct.id, payload);
+        showToast(`Updated product ${payload.sku}.`);
       } else {
         await inventoryApi.createProduct(payload);
+        showToast(`Registered product ${payload.sku}.`);
       }
       setProductModalOpen(false);
-      window.dispatchEvent(new Event('enterpriseone-notifications-updated'));
-      await Promise.all([loadTab(), loadReference()]);
+      await Promise.all([loadReference(), loadTab()]);
     } catch (err) {
       setError(err.message);
     }
   };
 
-  const submitStockAdjustment = async (e) => {
+  const submitStockAdjust = async (e) => {
     e.preventDefault();
     if (!stockTarget) return;
     setError('');
@@ -153,151 +160,90 @@ export default function InventoryPage() {
         remarks: stockForm.remarks || null,
       });
       setStockTarget(null);
+      showToast('Stock level adjusted.');
       window.dispatchEvent(new Event('enterpriseone-notifications-updated'));
-      await Promise.all([loadTab(), loadReference()]);
-    } catch (err) {
-      setError(err.message);
-    }
-  };
-
-  const saveSupplier = async (e) => {
-    e.preventDefault();
-    setError('');
-    try {
-      if (editingSupplier) {
-        await inventoryApi.updateSupplier(editingSupplier.id, { ...supplierForm, active: true });
-      } else {
-        await inventoryApi.createSupplier({ ...supplierForm, active: true });
-      }
-      setSupplierModalOpen(false);
-      setEditingSupplier(null);
-      setSupplierForm({ supplierCode: '', name: '', contactPerson: '', email: '', phone: '', address: '' });
       await Promise.all([loadReference(), loadTab()]);
     } catch (err) {
       setError(err.message);
     }
   };
 
-  const savePurchaseOrder = async (e) => {
-    e.preventDefault();
-    setError('');
-    try {
-      await inventoryApi.createPurchaseOrder({
-        supplierId: Number(poForm.supplierId),
-        orderDate: poForm.orderDate,
-        expectedDeliveryDate: poForm.expectedDeliveryDate || null,
-        notes: poForm.notes || null,
-        items: poForm.items.map((item) => ({
-          productId: Number(item.productId),
-          quantity: Number(item.quantity),
-          unitCost: Number(item.unitCost),
-        })),
-      });
-      setPoModalOpen(false);
-      showToast('Purchase order created.');
-      loadTab();
-    } catch (err) {
-      setError(err.message);
-    }
-  };
-
-  const updatePoStatus = async (id, status) => {
-    setError('');
-    try {
-      await inventoryApi.updatePurchaseOrderStatus(id, status);
-      showToast(`Purchase order updated to ${status}.`);
-      await Promise.all([loadTab(), loadReference()]);
-    } catch (err) {
-      setError(err.message);
-    }
-  };
-
-  const confirmPoCancel = async () => {
-    if (!confirmCancelPo) return;
-    setConfirming(true);
-    setError('');
-    try {
-      await inventoryApi.updatePurchaseOrderStatus(confirmCancelPo.id, 'CANCELLED');
-      showToast(`Cancelled PO ${confirmCancelPo.poNumber}.`, 'info');
-      setConfirmCancelPo(null);
-      await Promise.all([loadTab(), loadReference()]);
-    } catch (err) {
-      setError(err.message);
-      setConfirmCancelPo(null);
-    } finally {
-      setConfirming(false);
-    }
-  };
-
-  const poEstimatedTotal = poForm.items.reduce(
-    (sum, item) => sum + Number(item.quantity || 0) * Number(item.unitCost || 0),
-    0
-  );
-
   return (
-    <div className="space-y-6">
+    <div className="mx-auto max-w-7xl space-y-6">
       <PageHeader
-        title="Inventory & Procurement"
-        description="Track product stock, suppliers, purchase orders, and low-stock alerts."
+        title="Inventory Management"
+        description="Monitor product stock levels, reorder thresholds, supplier sourcing, and warehouse movements."
         actions={
-          <>
-            {canManageInventory && tab === 'products' && (
+          <div className="flex flex-wrap gap-2">
+            <Link
+              to="/suppliers"
+              className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3.5 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200"
+            >
+              <Truck className="h-3.5 w-3.5" /> Suppliers & POs
+            </Link>
+            {canManageInventory && (
               <button
                 type="button"
                 onClick={() => {
                   setEditingProduct(null);
                   setProductForm({
-                    sku: '', name: '', category: '', description: '', supplierId: '',
-                    unitPrice: '', initialStock: '0', reorderLevel: '10', unitOfMeasure: 'UNIT',
+                    sku: '',
+                    name: '',
+                    category: 'HARDWARE',
+                    description: '',
+                    supplierId: suppliers[0]?.id ? String(suppliers[0].id) : '',
+                    unitPrice: '0.00',
+                    initialStock: '0',
+                    reorderLevel: '10',
+                    unitOfMeasure: 'UNITS',
                   });
                   setProductModalOpen(true);
                 }}
-                className="inline-flex items-center gap-1.5 rounded-lg bg-brand-600 px-4 py-2 text-sm font-medium text-white hover:bg-brand-700"
+                className="inline-flex items-center gap-1.5 rounded-lg bg-brand-600 px-4 py-2 text-xs font-semibold text-white hover:bg-brand-700"
               >
-                <Plus className="h-4 w-4" /> Add Product
+                <Plus className="h-3.5 w-3.5" /> Register Product
               </button>
             )}
-            {canManageProcurement && tab === 'suppliers' && (
-              <button
-                type="button"
-                onClick={() => {
-                  setEditingSupplier(null);
-                  setSupplierForm({ supplierCode: '', name: '', contactPerson: '', email: '', phone: '', address: '' });
-                  setSupplierModalOpen(true);
-                }}
-                className="inline-flex items-center gap-1.5 rounded-lg bg-brand-600 px-4 py-2 text-sm font-medium text-white hover:bg-brand-700"
-              >
-                <Truck className="h-4 w-4" /> Add Supplier
-              </button>
-            )}
-            {canManageProcurement && tab === 'orders' && (
-              <button
-                type="button"
-                onClick={() => {
-                  setPoForm({
-                    supplierId: suppliers[0]?.id ? String(suppliers[0].id) : '',
-                    orderDate: new Date().toISOString().slice(0, 10),
-                    expectedDeliveryDate: '',
-                    notes: '',
-                    items: [{ productId: allProducts[0]?.id ? String(allProducts[0].id) : '', quantity: '10', unitCost: '' }],
-                  });
-                  setPoModalOpen(true);
-                }}
-                className="inline-flex items-center gap-1.5 rounded-lg bg-brand-600 px-4 py-2 text-sm font-medium text-white hover:bg-brand-700"
-              >
-                <Plus className="h-4 w-4" /> New Purchase Order
-              </button>
-            )}
-          </>
+          </div>
         }
       />
 
+      {/* KPI Strip */}
+      <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
+        <div className="rounded-xl border border-slate-200 bg-white p-4 shadow-card dark:border-slate-800 dark:bg-slate-900">
+          <div className="flex items-center justify-between text-xs text-slate-500">
+            <span>Catalog Products</span>
+            <Package className="h-4 w-4 text-navy-900 dark:text-brand-300" />
+          </div>
+          <p className="mt-1.5 text-2xl font-bold tabular-nums text-slate-900 dark:text-white">
+            {formatNumber(productsData.totalElements)}
+          </p>
+        </div>
+        <div className="rounded-xl border border-slate-200 bg-white p-4 shadow-card dark:border-slate-800 dark:bg-slate-900">
+          <div className="flex items-center justify-between text-xs text-slate-500">
+            <span>Low-Stock Alerts</span>
+            <AlertTriangle className={`h-4 w-4 ${lowStockAlerts.length > 0 ? 'text-amber-500' : 'text-green-600'}`} />
+          </div>
+          <p className={`mt-1.5 text-2xl font-bold tabular-nums ${lowStockAlerts.length > 0 ? 'text-amber-600' : 'text-slate-900 dark:text-white'}`}>
+            {lowStockAlerts.length}
+          </p>
+        </div>
+        <div className="rounded-xl border border-slate-200 bg-white p-4 shadow-card dark:border-slate-800 dark:bg-slate-900">
+          <div className="flex items-center justify-between text-xs text-slate-500">
+            <span>Registered Suppliers</span>
+            <Truck className="h-4 w-4 text-brand-600 dark:text-brand-300" />
+          </div>
+          <p className="mt-1.5 text-2xl font-bold tabular-nums text-slate-900 dark:text-white">{suppliers.length}</p>
+        </div>
+      </div>
+
       {lowStockAlerts.length > 0 && (
-        <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-900 dark:border-amber-900 dark:bg-amber-950/40 dark:text-amber-200">
-          <div className="flex items-center gap-2">
+        <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-xs text-amber-900 dark:border-amber-900 dark:bg-amber-950/40 dark:text-amber-200">
+          <div className="flex items-center gap-2.5">
             <AlertTriangle className="h-4 w-4 shrink-0 text-amber-600" />
             <span>
-              <strong>{lowStockAlerts.length} product(s)</strong> are at or below reorder threshold.
+              <strong>{lowStockAlerts.length} product(s)</strong> at or below reorder level:{' '}
+              {lowStockAlerts.slice(0, 4).map((p) => `${p.sku} (${p.stockQuantity}/${p.reorderLevel})`).join(', ')}
             </span>
           </div>
           <button
@@ -307,19 +253,17 @@ export default function InventoryPage() {
               setLowStockOnly(true);
               setPage(0);
             }}
-            className="text-xs font-semibold underline"
+            className="font-semibold underline"
           >
-            View Low-Stock Items
+            Filter low stock
           </button>
         </div>
       )}
 
       <div className="flex flex-wrap gap-2 border-b border-slate-200 pb-3 dark:border-slate-800">
         {[
-          { id: 'products', label: 'Products' },
-          { id: 'suppliers', label: `Suppliers (${suppliers.length})` },
-          { id: 'orders', label: 'Purchase Orders' },
-          { id: 'transactions', label: 'Stock Movements' },
+          { id: 'products', label: 'Product Catalog' },
+          { id: 'transactions', label: 'Stock Movement Ledger' },
         ].map((t) => (
           <button
             key={t.id}
@@ -328,8 +272,8 @@ export default function InventoryPage() {
               setTab(t.id);
               setPage(0);
             }}
-            className={`rounded-lg px-3.5 py-2 text-sm font-medium ${
-              tab === t.id ? 'bg-brand-600 text-white' : 'bg-white text-slate-600 hover:bg-slate-100 dark:bg-slate-900 dark:text-slate-300'
+            className={`rounded-lg px-3.5 py-2 text-xs font-semibold ${
+              tab === t.id ? 'bg-navy-900 text-white dark:bg-brand-600' : 'bg-white text-slate-600 hover:bg-slate-100 dark:bg-slate-900 dark:text-slate-300'
             }`}
           >
             {t.label}
@@ -347,12 +291,10 @@ export default function InventoryPage() {
               setQuery(val);
               setPage(0);
             }}
-            searchPlaceholder="Search by SKU or product name..."
+            searchPlaceholder="Search SKU, name, or category..."
           >
-            <label htmlFor="inventory-low-stock" className="inline-flex items-center gap-2 text-sm text-slate-700 dark:text-slate-300">
+            <label className="inline-flex cursor-pointer items-center gap-2 text-xs font-medium text-slate-700 dark:text-slate-200">
               <input
-                id="inventory-low-stock"
-                name="lowStockOnly"
                 type="checkbox"
                 checked={lowStockOnly}
                 onChange={(e) => {
@@ -360,15 +302,28 @@ export default function InventoryPage() {
                   setPage(0);
                 }}
               />
-              Low Stock Only
+              Low-stock alerts only
             </label>
           </SearchFilterBar>
 
           <DataTable
             columns={[
-              { key: 'sku', label: 'SKU' },
-              { key: 'name', label: 'Product' },
+              { key: 'sku', label: 'SKU', render: (r) => <span className="font-mono text-xs font-semibold">{r.sku}</span> },
+              {
+                key: 'name',
+                label: 'Product',
+                render: (r) => (
+                  <button
+                    type="button"
+                    onClick={() => openProductDetails(r)}
+                    className="text-left font-medium text-slate-900 hover:text-brand-600 dark:text-white dark:hover:text-brand-300"
+                  >
+                    {r.name}
+                  </button>
+                ),
+              },
               { key: 'category', label: 'Category' },
+              { key: 'supplierName', label: 'Supplier' },
               { key: 'unitPrice', label: 'Unit Price', align: 'right', render: (r) => formatCurrency(r.unitPrice) },
               {
                 key: 'stockQuantity',
@@ -377,51 +332,65 @@ export default function InventoryPage() {
                 render: (r) => (
                   <span className="inline-flex items-center gap-1.5 font-semibold">
                     {r.stockQuantity} {r.unitOfMeasure}
-                    {r.lowStock && <AlertTriangle className="h-4 w-4 text-amber-500" title="Low stock" />}
+                    {r.lowStock && <AlertTriangle className="h-3.5 w-3.5 text-amber-500" title="Low stock" />}
                   </span>
                 ),
               },
               { key: 'reorderLevel', label: 'Reorder At', align: 'right' },
               { key: 'lowStock', label: 'Health', render: (r) => <StatusBadge label={r.lowStock ? 'LOW STOCK' : 'HEALTHY'} variant={r.lowStock ? 'warning' : 'success'} /> },
-              ...(canManageInventory
-                ? [
-                    {
-                      key: 'actions',
-                      label: 'Actions',
-                      render: (r) => (
-                        <div className="flex gap-1.5">
-                          <button
-                            type="button"
-                            onClick={() => {
-                              setStockTarget(r);
-                              setStockForm({ transactionType: 'STOCK_IN', quantityDelta: '1', referenceNo: '', remarks: '' });
-                            }}
-                            className="inline-flex items-center gap-1 rounded border border-slate-200 px-2 py-1 text-xs font-medium hover:bg-slate-100 dark:border-slate-700"
-                          >
-                            <ArrowDownUp className="h-3.5 w-3.5" /> Stock
-                          </button>
-                          <button
-                            type="button"
-                            aria-label={`Edit product ${r.sku}`}
-                            onClick={() => {
-                              setEditingProduct(r);
-                              setProductForm({
-                                sku: r.sku, name: r.name, category: r.category, description: r.description || '',
-                                supplierId: r.supplierId ? String(r.supplierId) : '',
-                                unitPrice: String(r.unitPrice), initialStock: String(r.stockQuantity),
-                                reorderLevel: String(r.reorderLevel), unitOfMeasure: r.unitOfMeasure,
-                              });
-                              setProductModalOpen(true);
-                            }}
-                            className="rounded p-1.5 text-slate-500 hover:bg-slate-100 hover:text-brand-600"
-                          >
-                            <Pencil className="h-4 w-4" />
-                          </button>
-                        </div>
-                      ),
-                    },
-                  ]
-                : []),
+              {
+                key: 'actions',
+                label: 'Actions',
+                render: (r) => (
+                  <div className="flex items-center gap-1">
+                    <button
+                      type="button"
+                      aria-label={`View details for ${r.name}`}
+                      onClick={() => openProductDetails(r)}
+                      title="Product details & movements"
+                      className="rounded p-1.5 text-slate-500 hover:bg-slate-100 hover:text-brand-600 dark:hover:bg-slate-800"
+                    >
+                      <Eye className="h-4 w-4" />
+                    </button>
+                    {canManageInventory && (
+                      <>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setStockTarget(r);
+                            setStockForm({ transactionType: 'STOCK_IN', quantityDelta: '1', referenceNo: '', remarks: '' });
+                          }}
+                          className="inline-flex items-center gap-1 rounded border border-slate-200 px-2 py-1 text-xs font-medium hover:bg-slate-100 dark:border-slate-700"
+                        >
+                          <ArrowDownUp className="h-3 w-3" /> Adjust
+                        </button>
+                        <button
+                          type="button"
+                          aria-label={`Edit product ${r.sku}`}
+                          onClick={() => {
+                            setEditingProduct(r);
+                            setProductForm({
+                              sku: r.sku,
+                              name: r.name,
+                              category: r.category,
+                              description: r.description || '',
+                              supplierId: r.supplierId ? String(r.supplierId) : '',
+                              unitPrice: String(r.unitPrice),
+                              initialStock: String(r.stockQuantity),
+                              reorderLevel: String(r.reorderLevel),
+                              unitOfMeasure: r.unitOfMeasure,
+                            });
+                            setProductModalOpen(true);
+                          }}
+                          className="rounded p-1.5 text-slate-500 hover:bg-slate-100 hover:text-brand-600"
+                        >
+                          <Pencil className="h-4 w-4" />
+                        </button>
+                      </>
+                    )}
+                  </div>
+                ),
+              },
             ]}
             rows={productsData.items}
             loading={loading}
@@ -433,103 +402,16 @@ export default function InventoryPage() {
         </div>
       )}
 
-      {tab === 'suppliers' && (
-        <DataTable
-          columns={[
-            { key: 'supplierCode', label: 'Code' },
-            { key: 'name', label: 'Supplier Name' },
-            { key: 'contactPerson', label: 'Contact' },
-            { key: 'email', label: 'Email' },
-            { key: 'phone', label: 'Phone' },
-            ...(canManageProcurement
-              ? [
-                  {
-                    key: 'actions',
-                    label: 'Actions',
-                    render: (r) => (
-                      <button
-                        type="button"
-                        aria-label={`Edit supplier ${r.name}`}
-                        onClick={() => {
-                          setEditingSupplier(r);
-                          setSupplierForm({
-                            supplierCode: r.supplierCode,
-                            name: r.name,
-                            contactPerson: r.contactPerson || '',
-                            email: r.email,
-                            phone: r.phone || '',
-                            address: r.address || '',
-                          });
-                          setSupplierModalOpen(true);
-                        }}
-                        className="rounded p-1.5 text-slate-500 hover:bg-slate-100 hover:text-brand-600"
-                      >
-                        <Pencil className="h-4 w-4" />
-                      </button>
-                    ),
-                  },
-                ]
-              : []),
-          ]}
-          rows={suppliers}
-          loading={loading}
-        />
-      )}
-
-      {tab === 'orders' && (
-        <DataTable
-          columns={[
-            { key: 'poNumber', label: 'PO #' },
-            { key: 'supplierName', label: 'Supplier' },
-            { key: 'orderDate', label: 'Order Date' },
-            { key: 'totalAmount', label: 'Total', align: 'right', render: (r) => formatCurrency(r.totalAmount) },
-            { key: 'status', label: 'Status', render: (r) => <StatusBadge label={r.status} variant={statusToVariant(r.status)} /> },
-            ...(canManageProcurement
-              ? [
-                  {
-                    key: 'actions',
-                    label: 'Actions',
-                    render: (r) =>
-                      r.status === 'DRAFT' || r.status === 'ORDERED' ? (
-                        <div className="flex gap-1.5">
-                          {r.status === 'DRAFT' && (
-                            <button type="button" onClick={() => updatePoStatus(r.id, 'ORDERED')} className="rounded border border-slate-200 px-2 py-1 text-xs hover:bg-slate-100 dark:border-slate-700">
-                              Order
-                            </button>
-                          )}
-                          <button type="button" onClick={() => updatePoStatus(r.id, 'RECEIVED')} className="rounded bg-emerald-50 px-2 py-1 text-xs font-medium text-emerald-700 hover:bg-emerald-100 dark:bg-emerald-950/60 dark:text-emerald-300">
-                            Receive
-                          </button>
-                          <button type="button" onClick={() => setConfirmCancelPo(r)} className="rounded bg-rose-50 px-2 py-1 text-xs font-medium text-rose-700 hover:bg-rose-100 dark:bg-rose-950/60 dark:text-rose-300">
-                            Cancel
-                          </button>
-                        </div>
-                      ) : (
-                        '—'
-                      ),
-                  },
-                ]
-              : []),
-          ]}
-          rows={poData.items}
-          loading={loading}
-          page={poData.page}
-          totalPages={poData.totalPages}
-          totalElements={poData.totalElements}
-          onPageChange={setPage}
-        />
-      )}
-
       {tab === 'transactions' && (
         <DataTable
           columns={[
             { key: 'createdAt', label: 'Timestamp', render: (r) => formatTimestamp(r.createdAt) },
-            { key: 'sku', label: 'SKU' },
+            { key: 'productSku', label: 'SKU' },
             { key: 'productName', label: 'Product' },
-            { key: 'transactionType', label: 'Type' },
-            { key: 'quantityDelta', label: 'Delta' },
-            { key: 'balanceAfter', label: 'Balance' },
-            { key: 'referenceNo', label: 'Ref' },
+            { key: 'transactionType', label: 'Type', render: (r) => <StatusBadge label={r.transactionType} variant="info" /> },
+            { key: 'quantityChange', label: 'Delta', align: 'right', render: (r) => <strong>{r.quantityChange > 0 ? `+${r.quantityChange}` : r.quantityChange}</strong> },
+            { key: 'newStock', label: 'Balance', align: 'right' },
+            { key: 'referenceNo', label: 'Reference' },
           ]}
           rows={txData.items}
           loading={loading}
@@ -540,19 +422,76 @@ export default function InventoryPage() {
         />
       )}
 
+      {/* Product Details & Movement History Modal */}
+      <Modal
+        isOpen={Boolean(detailProduct)}
+        onClose={() => setDetailProduct(null)}
+        title={detailProduct ? `${detailProduct.name} (${detailProduct.sku})` : 'Product Details'}
+        subtitle={detailProduct ? `${detailProduct.category} · Supplier: ${detailProduct.supplierName || 'None'}` : ''}
+        size="lg"
+      >
+        {detailProduct && (
+          <div className="space-y-5">
+            <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
+              <div className="rounded-lg border border-slate-200 bg-slate-50 p-3 dark:border-slate-800 dark:bg-slate-800/40">
+                <p className="text-[11px] text-slate-500">Unit Price</p>
+                <p className="mt-0.5 text-sm font-bold tabular-nums text-slate-900 dark:text-white">{formatCurrency(detailProduct.unitPrice)}</p>
+              </div>
+              <div className="rounded-lg border border-slate-200 bg-slate-50 p-3 dark:border-slate-800 dark:bg-slate-800/40">
+                <p className="text-[11px] text-slate-500">On-Hand Stock</p>
+                <p className="mt-0.5 text-sm font-bold tabular-nums text-slate-900 dark:text-white">{detailProduct.stockQuantity} {detailProduct.unitOfMeasure}</p>
+              </div>
+              <div className="rounded-lg border border-slate-200 bg-slate-50 p-3 dark:border-slate-800 dark:bg-slate-800/40">
+                <p className="text-[11px] text-slate-500">Reorder Point</p>
+                <p className="mt-0.5 text-sm font-bold tabular-nums text-slate-900 dark:text-white">{detailProduct.reorderLevel}</p>
+              </div>
+              <div className="rounded-lg border border-slate-200 bg-slate-50 p-3 dark:border-slate-800 dark:bg-slate-800/40">
+                <p className="text-[11px] text-slate-500">Stock Health</p>
+                <div className="mt-1">
+                  <StatusBadge label={detailProduct.lowStock ? 'LOW STOCK' : 'HEALTHY'} variant={detailProduct.lowStock ? 'warning' : 'success'} />
+                </div>
+              </div>
+            </div>
+
+            {detailProduct.description && (
+              <p className="text-xs leading-relaxed text-slate-600 dark:text-slate-300">{detailProduct.description}</p>
+            )}
+
+            <div>
+              <h4 className="mb-2 text-xs font-semibold uppercase tracking-wider text-slate-500">Recent Stock Movements</h4>
+              <DataTable
+                compact
+                loading={detailLoading}
+                emptyMessage="No stock movements logged for this SKU."
+                columns={[
+                  { key: 'createdAt', label: 'Time', render: (r) => formatTimestamp(r.createdAt) },
+                  { key: 'transactionType', label: 'Type', render: (r) => <StatusBadge label={r.transactionType} variant="info" /> },
+                  { key: 'quantityChange', label: 'Change', align: 'right', render: (r) => (r.quantityChange > 0 ? `+${r.quantityChange}` : r.quantityChange) },
+                  { key: 'newStock', label: 'Result', align: 'right' },
+                  { key: 'referenceNo', label: 'Ref' },
+                ]}
+                rows={detailTx}
+              />
+            </div>
+          </div>
+        )}
+      </Modal>
+
       <Modal isOpen={productModalOpen} onClose={() => setProductModalOpen(false)} title={editingProduct ? `Edit ${editingProduct.sku}` : 'Register Product'}>
         <form onSubmit={saveProduct} className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-          <TextField label="SKU" required value={productForm.sku} onChange={(e) => setProductForm({ ...productForm, sku: e.target.value })} />
+          <TextField label="SKU" required disabled={Boolean(editingProduct)} value={productForm.sku} onChange={(e) => setProductForm({ ...productForm, sku: e.target.value })} placeholder="LAP-MBP-16" />
           <TextField label="Product Name" required value={productForm.name} onChange={(e) => setProductForm({ ...productForm, name: e.target.value })} />
           <TextField label="Category" required value={productForm.category} onChange={(e) => setProductForm({ ...productForm, category: e.target.value })} />
           <SelectField label="Supplier" value={productForm.supplierId} onChange={(e) => setProductForm({ ...productForm, supplierId: e.target.value })}>
-            <option value="">Optional supplier</option>
+            <option value="">None</option>
             {suppliers.map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}
           </SelectField>
           <TextField label="Unit Price ($)" type="number" step="0.01" min="0" required value={productForm.unitPrice} onChange={(e) => setProductForm({ ...productForm, unitPrice: e.target.value })} />
-          {!editingProduct && <TextField label="Initial Stock" type="number" min="0" value={productForm.initialStock} onChange={(e) => setProductForm({ ...productForm, initialStock: e.target.value })} />}
-          <TextField label="Reorder Level" type="number" min="0" required value={productForm.reorderLevel} onChange={(e) => setProductForm({ ...productForm, reorderLevel: e.target.value })} />
-          <TextField label="Unit of Measure" value={productForm.unitOfMeasure} onChange={(e) => setProductForm({ ...productForm, unitOfMeasure: e.target.value })} />
+          <TextField label="Unit of Measure" required value={productForm.unitOfMeasure} onChange={(e) => setProductForm({ ...productForm, unitOfMeasure: e.target.value })} />
+          {!editingProduct && (
+            <TextField label="Initial Stock" type="number" min="0" required value={productForm.initialStock} onChange={(e) => setProductForm({ ...productForm, initialStock: e.target.value })} />
+          )}
+          <TextField label="Reorder Threshold" type="number" min="0" required value={productForm.reorderLevel} onChange={(e) => setProductForm({ ...productForm, reorderLevel: e.target.value })} />
           <TextareaField label="Description" className="sm:col-span-2" value={productForm.description} onChange={(e) => setProductForm({ ...productForm, description: e.target.value })} />
           <div className="flex justify-end gap-2 sm:col-span-2">
             <button type="button" onClick={() => setProductModalOpen(false)} className="rounded-lg border border-slate-200 px-4 py-2 text-sm dark:border-slate-700">Cancel</button>
@@ -562,9 +501,9 @@ export default function InventoryPage() {
       </Modal>
 
       <Modal isOpen={Boolean(stockTarget)} onClose={() => setStockTarget(null)} title={`Adjust Stock: ${stockTarget?.sku}`} size="sm">
-        <form onSubmit={submitStockAdjustment} className="space-y-4">
+        <form onSubmit={submitStockAdjust} className="space-y-4">
           <SelectField
-            label="Transaction Type"
+            label="Movement Type"
             value={stockForm.transactionType}
             onChange={(e) => setStockForm({ ...stockForm, transactionType: e.target.value })}
             options={[
@@ -573,8 +512,8 @@ export default function InventoryPage() {
               { value: 'ADJUSTMENT', label: 'ADJUSTMENT (+/-)' },
             ]}
           />
-          <TextField label="Quantity" type="number" required value={stockForm.quantityDelta} onChange={(e) => setStockForm({ ...stockForm, quantityDelta: e.target.value })} />
-          <TextField label="Reference No" value={stockForm.referenceNo} onChange={(e) => setStockForm({ ...stockForm, referenceNo: e.target.value })} />
+          <TextField label="Quantity Delta" type="number" required value={stockForm.quantityDelta} onChange={(e) => setStockForm({ ...stockForm, quantityDelta: e.target.value })} />
+          <TextField label="Reference #" value={stockForm.referenceNo} onChange={(e) => setStockForm({ ...stockForm, referenceNo: e.target.value })} />
           <TextareaField label="Remarks" value={stockForm.remarks} onChange={(e) => setStockForm({ ...stockForm, remarks: e.target.value })} />
           <div className="flex justify-end gap-2">
             <button type="button" onClick={() => setStockTarget(null)} className="rounded-lg border border-slate-200 px-4 py-2 text-sm dark:border-slate-700">Cancel</button>
@@ -582,119 +521,6 @@ export default function InventoryPage() {
           </div>
         </form>
       </Modal>
-
-      <Modal isOpen={supplierModalOpen} onClose={() => setSupplierModalOpen(false)} title={editingSupplier ? 'Edit Supplier' : 'Register Supplier'} size="md">
-        <form onSubmit={saveSupplier} className="space-y-4">
-          <TextField label="Supplier Code" required value={supplierForm.supplierCode} onChange={(e) => setSupplierForm({ ...supplierForm, supplierCode: e.target.value })} />
-          <TextField label="Name" required value={supplierForm.name} onChange={(e) => setSupplierForm({ ...supplierForm, name: e.target.value })} />
-          <TextField label="Contact Person" value={supplierForm.contactPerson} onChange={(e) => setSupplierForm({ ...supplierForm, contactPerson: e.target.value })} />
-          <TextField label="Email" type="email" required value={supplierForm.email} onChange={(e) => setSupplierForm({ ...supplierForm, email: e.target.value })} />
-          <TextField label="Phone" value={supplierForm.phone} onChange={(e) => setSupplierForm({ ...supplierForm, phone: e.target.value })} />
-          <TextareaField label="Address" value={supplierForm.address} onChange={(e) => setSupplierForm({ ...supplierForm, address: e.target.value })} />
-          <div className="flex justify-end gap-2">
-            <button type="button" onClick={() => setSupplierModalOpen(false)} className="rounded-lg border border-slate-200 px-4 py-2 text-sm dark:border-slate-700">Cancel</button>
-            <button type="submit" className="rounded-lg bg-brand-600 px-4 py-2 text-sm font-medium text-white hover:bg-brand-700">Save Supplier</button>
-          </div>
-        </form>
-      </Modal>
-
-      <Modal isOpen={poModalOpen} onClose={() => setPoModalOpen(false)} title="Create Purchase Order" size="lg">
-        <form onSubmit={savePurchaseOrder} className="space-y-4">
-          <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
-            <SelectField label="Supplier" required value={poForm.supplierId} onChange={(e) => setPoForm({ ...poForm, supplierId: e.target.value })}>
-              <option value="">Select supplier</option>
-              {suppliers.map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}
-            </SelectField>
-            <TextField label="Order Date" type="date" required value={poForm.orderDate} onChange={(e) => setPoForm({ ...poForm, orderDate: e.target.value })} />
-            <TextField label="Expected Delivery" type="date" value={poForm.expectedDeliveryDate} onChange={(e) => setPoForm({ ...poForm, expectedDeliveryDate: e.target.value })} />
-          </div>
-
-          <div className="space-y-2">
-            <div className="flex items-center justify-between">
-              <p className="text-xs font-semibold uppercase text-slate-500">Order Items</p>
-              <button
-                type="button"
-                onClick={() => setPoForm((p) => ({ ...p, items: [...p.items, { productId: '', quantity: '1', unitCost: '' }] }))}
-                className="inline-flex items-center gap-1 text-xs font-semibold text-brand-600"
-              >
-                <Plus className="h-3.5 w-3.5" /> Add Item
-              </button>
-            </div>
-            {poForm.items.map((item, idx) => (
-              <div key={idx} className="grid grid-cols-1 gap-2 sm:grid-cols-12">
-                <select
-                  required
-                  value={item.productId}
-                  onChange={(e) => {
-                    const next = [...poForm.items];
-                    next[idx] = { ...next[idx], productId: e.target.value };
-                    setPoForm({ ...poForm, items: next });
-                  }}
-                  className="sm:col-span-6 rounded-lg border border-slate-200 px-3 py-2 text-sm dark:border-slate-700 dark:bg-slate-800 dark:text-white"
-                >
-                  <option value="">Select product</option>
-                  {allProducts.map((p) => <option key={p.id} value={p.id}>{p.sku} — {p.name}</option>)}
-                </select>
-                <input
-                  type="number"
-                  min="1"
-                  required
-                  placeholder="Qty"
-                  value={item.quantity}
-                  onChange={(e) => {
-                    const next = [...poForm.items];
-                    next[idx] = { ...next[idx], quantity: e.target.value };
-                    setPoForm({ ...poForm, items: next });
-                  }}
-                  className="sm:col-span-2 rounded-lg border border-slate-200 px-3 py-2 text-sm dark:border-slate-700 dark:bg-slate-800 dark:text-white"
-                />
-                <input
-                  type="number"
-                  min="0"
-                  step="0.01"
-                  required
-                  placeholder="Unit Cost"
-                  value={item.unitCost}
-                  onChange={(e) => {
-                    const next = [...poForm.items];
-                    next[idx] = { ...next[idx], unitCost: e.target.value };
-                    setPoForm({ ...poForm, items: next });
-                  }}
-                  className="sm:col-span-3 rounded-lg border border-slate-200 px-3 py-2 text-sm dark:border-slate-700 dark:bg-slate-800 dark:text-white"
-                />
-                <button
-                  type="button"
-                  disabled={poForm.items.length === 1}
-                  onClick={() => setPoForm((p) => ({ ...p, items: p.items.filter((_, i) => i !== idx) }))}
-                  className="flex items-center justify-center rounded-lg border border-slate-200 text-rose-500 disabled:opacity-40 dark:border-slate-700"
-                >
-                  <Trash2 className="h-4 w-4" />
-                </button>
-              </div>
-            ))}
-          </div>
-
-          <TextareaField label="Notes" value={poForm.notes} onChange={(e) => setPoForm({ ...poForm, notes: e.target.value })} />
-
-          <div className="flex items-center justify-between border-t border-slate-200 pt-3 dark:border-slate-800">
-            <p className="text-sm font-semibold tabular-nums">Order Total: {formatCurrency(poEstimatedTotal)}</p>
-            <div className="flex gap-2">
-              <button type="button" onClick={() => setPoModalOpen(false)} className="rounded-lg border border-slate-200 px-4 py-2 text-sm dark:border-slate-700">Cancel</button>
-              <button type="submit" className="rounded-lg bg-brand-600 px-4 py-2 text-sm font-medium text-white hover:bg-brand-700">Create Order</button>
-            </div>
-          </div>
-        </form>
-      </Modal>
-
-      <ConfirmDialog
-        isOpen={Boolean(confirmCancelPo)}
-        onClose={() => setConfirmCancelPo(null)}
-        onConfirm={confirmPoCancel}
-        title="Cancel Purchase Order"
-        message={confirmCancelPo ? `Cancel purchase order ${confirmCancelPo.poNumber} (${confirmCancelPo.supplierName})?` : ''}
-        confirmLabel="Cancel Order"
-        loading={confirming}
-      />
     </div>
   );
 }

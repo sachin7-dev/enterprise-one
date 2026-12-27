@@ -28,7 +28,7 @@ import LoadingSpinner from '../components/common/LoadingSpinner';
 import PageHeader from '../components/common/PageHeader';
 import { formatCurrency, formatTimestamp } from '../utils/formatters';
 
-const PIE_COLORS = ['#2563eb', '#10b981', '#f59e0b', '#8b5cf6', '#ef4444'];
+const PIE_COLORS = ['#14213D', '#2563EB', '#16A34A', '#F59E0B', '#DC2626'];
 
 export default function AnalyticsPage() {
   const [months, setMonths] = useState(6);
@@ -167,9 +167,9 @@ export default function AnalyticsPage() {
                   <YAxis tick={{ fontSize: 12 }} />
                   <Tooltip formatter={(val) => formatCurrency(val)} />
                   <Legend wrapperStyle={{ paddingTop: '12px' }} />
-                  <Bar dataKey="income" name="Income" fill="#10b981" radius={[4, 4, 0, 0]} isAnimationActive={false} />
-                  <Bar dataKey="expenses" name="Expenses" fill="#ef4444" radius={[4, 4, 0, 0]} isAnimationActive={false} />
-                  <Bar dataKey="payroll" name="Payroll" fill="#2563eb" radius={[4, 4, 0, 0]} isAnimationActive={false} />
+                  <Bar dataKey="income" name="Income" fill="#16A34A" radius={[4, 4, 0, 0]} isAnimationActive={false} />
+                  <Bar dataKey="expenses" name="Expenses" fill="#DC2626" radius={[4, 4, 0, 0]} isAnimationActive={false} />
+                  <Bar dataKey="payroll" name="Payroll" fill="#2563EB" radius={[4, 4, 0, 0]} isAnimationActive={false} />
                 </BarChart>
               </ResponsiveContainer>
             </div>

@@ -16,10 +16,14 @@ const REPORT_TYPES = [
   { value: 'FINANCE', label: 'Financial Ledger' },
 ];
 
-export default function ReportsPage() {
+export default function ReportsPage({ defaultType = 'EMPLOYEES' }) {
   const { showToast } = useToast();
-  const [type, setType] = useState('EMPLOYEES');
+  const [type, setType] = useState(defaultType);
   const [filters, setFilters] = useState({ startDate: '', endDate: '', year: '', month: '' });
+
+  useEffect(() => {
+    setType(defaultType);
+  }, [defaultType]);
   const [reportData, setReportData] = useState(null);
   const [loading, setLoading] = useState(false);
   const [exporting, setExporting] = useState(false);
