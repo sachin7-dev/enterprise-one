@@ -120,7 +120,16 @@ export default function ReportsPage() {
 
       {error && <ErrorAlert message={error} />}
 
-      <Card title={reportData?.title || 'Report Preview'}>
+      <Card
+        title={reportData?.title || 'Report Preview'}
+        action={
+          reportData && (
+            <span className="text-xs font-medium tabular-nums text-slate-500 dark:text-slate-400">
+              {reportData.rows.length} {reportData.rows.length === 1 ? 'row' : 'rows'}
+            </span>
+          )
+        }
+      >
         {loading && <LoadingSpinner label="Generating report preview..." />}
         {!loading && reportData && (
           <div className="overflow-x-auto">
@@ -143,9 +152,9 @@ export default function ReportsPage() {
                   </tr>
                 )}
                 {reportData.rows.map((row, idx) => (
-                  <tr key={idx}>
+                  <tr key={idx} className="hover:bg-slate-50/70 dark:hover:bg-slate-800/40">
                     {row.map((cell, cIdx) => (
-                      <td key={cIdx} className="whitespace-nowrap px-4 py-2.5 text-slate-700 dark:text-slate-200">
+                      <td key={cIdx} className="whitespace-nowrap px-4 py-2.5 tabular-nums text-slate-700 dark:text-slate-200">
                         {cell}
                       </td>
                     ))}

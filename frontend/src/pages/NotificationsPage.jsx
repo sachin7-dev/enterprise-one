@@ -5,9 +5,11 @@ import DataTable from '../components/common/DataTable';
 import ErrorAlert from '../components/common/ErrorAlert';
 import PageHeader from '../components/common/PageHeader';
 import StatusBadge from '../components/common/StatusBadge';
+import { useToast } from '../context/ToastContext';
 import { formatTimestamp } from '../utils/formatters';
 
 export default function NotificationsPage() {
+  const { showToast } = useToast();
   const [data, setData] = useState({ items: [], page: 0, totalPages: 0, totalElements: 0 });
   const [page, setPage] = useState(0);
   const [loading, setLoading] = useState(false);
@@ -44,6 +46,7 @@ export default function NotificationsPage() {
     try {
       await notificationApi.markAllRead();
       window.dispatchEvent(new Event('enterpriseone-notifications-updated'));
+      showToast('Marked all notifications as read.');
       loadNotifications();
     } catch (err) {
       setError(err.message);

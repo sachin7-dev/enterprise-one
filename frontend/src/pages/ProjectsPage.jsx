@@ -28,7 +28,6 @@ export default function ProjectsPage() {
   const [page, setPage] = useState(0);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
-  const [notice, setNotice] = useState('');
 
   const [projectModalOpen, setProjectModalOpen] = useState(false);
   const [editingProject, setEditingProject] = useState(null);
@@ -205,10 +204,9 @@ export default function ProjectsPage() {
 
   const triggerReminders = async () => {
     setError('');
-    setNotice('');
     try {
       const res = await projectApi.triggerDeadlineReminders(3);
-      setNotice(`Processed ${res.data?.remindersSent || 0} deadline reminder(s).`);
+      showToast(`Processed ${res.data?.remindersSent || 0} deadline reminder(s).`, 'info');
       window.dispatchEvent(new Event('enterpriseone-notifications-updated'));
     } catch (err) {
       setError(err.message);
@@ -246,11 +244,6 @@ export default function ProjectsPage() {
         }
       />
 
-      {notice && (
-        <div className="rounded-lg border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm text-emerald-800 dark:border-emerald-900 dark:bg-emerald-950/40 dark:text-emerald-200">
-          {notice}
-        </div>
-      )}
       {error && <ErrorAlert message={error} />}
 
       <SearchFilterBar

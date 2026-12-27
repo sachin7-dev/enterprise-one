@@ -5,6 +5,7 @@ import { MemoryRouter, Route, Routes } from 'react-router-dom';
 import { AuthProvider, useAuth } from '../context/AuthContext';
 import { ThemeProvider, useTheme } from '../context/ThemeContext';
 import ErrorBoundary from '../components/common/ErrorBoundary';
+import NotFoundPage from '../pages/NotFoundPage';
 import ProtectedRoute from '../routes/ProtectedRoute';
 import LoginPage from '../pages/auth/LoginPage';
 import { authApi } from '../api/authApi';
@@ -176,5 +177,15 @@ describe('Theme, AuthContext, ProtectedRoute & LoginPage', () => {
       window.removeEventListener('error', suppressWindowError);
       spy.mockRestore();
     }
+  });
+
+  it('renders NotFoundPage with navigation back to Overview', () => {
+    render(
+      <MemoryRouter future={{ v7_startTransition: true, v7_relativeSplatPath: true }}>
+        <NotFoundPage />
+      </MemoryRouter>
+    );
+    expect(screen.getByText(/404 · Route Not Found/i)).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: /Return to Overview/i })).toHaveAttribute('href', '/');
   });
 });

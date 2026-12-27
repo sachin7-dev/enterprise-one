@@ -29,7 +29,6 @@ export default function SecurityPage() {
   const [page, setPage] = useState(0);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
-  const [notice, setNotice] = useState('');
 
   const [pwdForm, setPwdForm] = useState({ currentPassword: '', newPassword: '', confirmPassword: '' });
   const [userModalOpen, setUserModalOpen] = useState(false);
@@ -88,7 +87,6 @@ export default function SecurityPage() {
   const handleChangePassword = async (e) => {
     e.preventDefault();
     setError('');
-    setNotice('');
     if (pwdForm.newPassword.length < 8) {
       setError('New password must be at least 8 characters.');
       return;
@@ -103,7 +101,7 @@ export default function SecurityPage() {
         newPassword: pwdForm.newPassword,
       });
       setPwdForm({ currentPassword: '', newPassword: '', confirmPassword: '' });
-      setNotice('Password changed successfully.');
+      showToast('Password changed successfully.');
       loadSessions();
     } catch (err) {
       setError(err.message);
@@ -238,11 +236,6 @@ export default function SecurityPage() {
         )}
       </div>
 
-      {notice && (
-        <div className="rounded-lg border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm text-emerald-800 dark:border-emerald-900 dark:bg-emerald-950/40 dark:text-emerald-200">
-          {notice}
-        </div>
-      )}
       {error && <ErrorAlert message={error} />}
 
       {tab === 'account' && (

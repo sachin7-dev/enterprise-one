@@ -36,7 +36,7 @@ EnterpriseOne is a production-style, full-stack **Enterprise Resource Planning (
 | **Backend** | Java 21, Spring Boot 3.4.3, Spring Security, Spring Data JPA, Hibernate, Flyway, OpenPDF, Apache POI, SpringDoc OpenAPI |
 | **Frontend** | React 18, Vite 6, React Router 6, Tailwind CSS 3 (`darkMode: 'class'`), Axios, Recharts, Lucide Icons |
 | **Database & Cache** | MySQL 8 (H2 `MODE=MySQL` for isolated `test`/`local` profiles), Redis 7 (`simple` cache fallback locally) |
-| **Testing & DevOps** | JUnit 5, Mockito, Spring MockMvc, Vitest, React Testing Library, Docker, Nginx |
+| **Testing & DevOps** | JUnit 5, Mockito, Spring MockMvc, Vitest, React Testing Library, Docker, Nginx, GitHub Actions CI |
 
 ---
 
@@ -64,11 +64,13 @@ enterprise-one/
 │   ├── package.json
 │   └── src/
 │       ├── api/                 # Axios clients + auto JWT refresh + blob download
-│       ├── components/          # Shared DataTable, Modal, FormFields, Sidebar, Topbar
-│       ├── context/             # AuthContext, ThemeContext (light/dark)
-│       ├── pages/               # Full SPA modules & Recharts Analytics
+│       ├── components/          # DataTable, Modal, ConfirmDialog, ErrorBoundary, FormFields, Sidebar, Topbar
+│       ├── context/             # AuthContext, ThemeContext (light/dark), ToastContext
+│       ├── pages/               # Lazy-loaded ERP modules, Recharts Analytics & NotFoundPage
 │       ├── routes/              # React Router & RBAC ProtectedRoute
 │       └── test/                # Vitest + React Testing Library suites
+├── .github/workflows/
+│   └── ci.yml                   # Automated backend & frontend CI checks
 ├── docker/
 │   ├── backend.Dockerfile
 │   ├── frontend.Dockerfile
@@ -223,7 +225,7 @@ docker compose -f docker/docker-compose.yml --env-file .env up -d --build
 
 - **Web Application:** `http://localhost`
 - **Backend Healthcheck:** `http://localhost/api/v1/health` (or `http://localhost:8080/api/v1/health`)
-- **Swagger UI:** `http://localhost/swagger-ui.html`
+- **Swagger UI:** Disabled by default in `prod` (`SWAGGER_ENABLED=false`; set `SWAGGER_ENABLED=true` in `.env` when inspecting `/swagger-ui.html`)
 - **Initial Admin (when `BOOTSTRAP_ADMIN_ENABLED=true`):** `admin` / `Admin@12345` (override in `.env`)
 
 ---
@@ -273,7 +275,7 @@ cd backend
 mvn test
 mvn package -DskipTests
 ```
-- Verified **52 tests passing** (`Tests run: 52, Failures: 0, Errors: 0, Skipped: 0`) across 23 test classes (`src/test/java`) covering authentication, JWT security, RBAC boundaries, payroll math, invoicing reconciliation, inventory stock rules, projects, reports, cache serialization, analytics, and database constraints.
+- Verified **54 tests passing** (`Tests run: 54, Failures: 0, Errors: 0, Skipped: 0`) across 24 test classes (`src/test/java`) covering authentication, JWT security, RBAC boundaries, payroll math, invoicing reconciliation, inventory stock rules, projects, reports, cache serialization, analytics, production guardrails, and database constraints.
 
 **Frontend (Vitest + React Testing Library + Vite):**
 ```bash
@@ -281,7 +283,7 @@ cd frontend
 npm test
 npm run build
 ```
-- Verified **9 Vitest tests passing** across 3 suites (`AuthAndRouting.test.jsx`, `ComponentsAndSecurity.test.jsx`, `ClientAndFormatters.test.js`) and clean Vite production bundle (`dist/`).
+- Verified **13 Vitest tests passing** across 3 suites (`AuthAndRouting.test.jsx`, `ComponentsAndSecurity.test.jsx`, `ClientAndFormatters.test.js`) and code-split Vite production bundle (`dist/`).
 
 ---
 

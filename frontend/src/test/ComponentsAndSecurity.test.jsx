@@ -2,6 +2,7 @@ import { describe, expect, it, vi, beforeEach } from 'vitest';
 import { render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import DataTable from '../components/common/DataTable';
+import SearchFilterBar from '../components/common/SearchFilterBar';
 import { ToastProvider } from '../context/ToastContext';
 import AnalyticsPage from '../pages/AnalyticsPage';
 import SecurityPage from '../pages/SecurityPage';
@@ -175,5 +176,18 @@ describe('DataTable, AnalyticsPage & SecurityPage', () => {
       expect(authApi.revokeSession).toHaveBeenCalledWith(42);
     });
     expect(screen.getByText('Session #42 revoked.')).toBeInTheDocument();
+  });
+
+  it('clears active SearchFilterBar query when Clear search is clicked', async () => {
+    const user = userEvent.setup();
+    const onSearchChange = vi.fn();
+
+    render(
+      <SearchFilterBar searchValue="alpha" onSearchChange={onSearchChange} searchPlaceholder="Search projects..." />
+    );
+
+    const clearBtn = screen.getByRole('button', { name: 'Clear search' });
+    await user.click(clearBtn);
+    expect(onSearchChange).toHaveBeenCalledWith('');
   });
 });

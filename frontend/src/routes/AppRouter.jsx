@@ -19,6 +19,7 @@ const PayrollPage = lazy(() => import('../pages/PayrollPage'));
 const ProjectsPage = lazy(() => import('../pages/ProjectsPage'));
 const ReportsPage = lazy(() => import('../pages/ReportsPage'));
 const SecurityPage = lazy(() => import('../pages/SecurityPage'));
+const NotFoundPage = lazy(() => import('../pages/NotFoundPage'));
 
 function RouteLoader() {
   return (
@@ -56,6 +57,8 @@ export default function AppRouter() {
             <Route element={<ProtectedRoute allowedRoles={['ADMIN', 'FINANCE', 'MANAGER']} />}>
               <Route path="finance" element={<FinancePage />} />
             </Route>
+
+            <Route path="*" element={<NotFoundPage />} />
           </Route>
         </Route>
 

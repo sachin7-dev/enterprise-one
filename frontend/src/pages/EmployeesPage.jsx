@@ -425,7 +425,10 @@ export default function EmployeesPage() {
           <button
             key={t.id}
             type="button"
-            onClick={() => setTab(t.id)}
+            onClick={() => {
+              setTab(t.id);
+              setPage(0);
+            }}
             className={`rounded-lg px-3.5 py-2 text-sm font-medium ${
               tab === t.id
                 ? 'bg-brand-600 text-white'

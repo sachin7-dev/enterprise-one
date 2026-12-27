@@ -35,7 +35,6 @@ export default function AttendancePage() {
   const [page, setPage] = useState(0);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
-  const [notice, setNotice] = useState('');
 
   const [leaveModalOpen, setLeaveModalOpen] = useState(false);
   const [leaveForm, setLeaveForm] = useState({ leaveType: 'ANNUAL', startDate: '', endDate: '', reason: '' });
@@ -134,10 +133,9 @@ export default function AttendancePage() {
 
   const handleCheckIn = async () => {
     setError('');
-    setNotice('');
     try {
       await attendanceApi.checkIn({});
-      setNotice('Checked in for today.');
+      showToast('Checked in for today.');
       loadAttendance();
     } catch (err) {
       setError(err.message);
@@ -146,10 +144,9 @@ export default function AttendancePage() {
 
   const handleCheckOut = async () => {
     setError('');
-    setNotice('');
     try {
       await attendanceApi.checkOut({});
-      setNotice('Checked out and calculated hours worked.');
+      showToast('Checked out and calculated hours worked.');
       loadAttendance();
     } catch (err) {
       setError(err.message);
@@ -163,7 +160,7 @@ export default function AttendancePage() {
       await attendanceApi.applyLeave(leaveForm);
       setLeaveModalOpen(false);
       setLeaveForm({ leaveType: 'ANNUAL', startDate: '', endDate: '', reason: '' });
-      setNotice('Leave application submitted.');
+      showToast('Leave application submitted.');
       if (tab === 'leaves') loadLeaves();
       else setTab('leaves');
     } catch (err) {
@@ -272,11 +269,6 @@ export default function AttendancePage() {
         ))}
       </div>
 
-      {notice && (
-        <div className="rounded-lg border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm text-emerald-800 dark:border-emerald-900 dark:bg-emerald-950/40 dark:text-emerald-200">
-          {notice}
-        </div>
-      )}
       {error && <ErrorAlert message={error} />}
 
       {tab === 'attendance' && (

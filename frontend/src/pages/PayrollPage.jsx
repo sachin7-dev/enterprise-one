@@ -30,7 +30,6 @@ export default function PayrollPage() {
   const [page, setPage] = useState(0);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
-  const [notice, setNotice] = useState('');
 
   const now = new Date();
   const [processModalOpen, setProcessModalOpen] = useState(false);
@@ -108,7 +107,6 @@ export default function PayrollPage() {
   const handleProcessPayroll = async (e) => {
     e.preventDefault();
     setError('');
-    setNotice('');
     try {
       const res = await payrollApi.processPayroll({
         employeeId: processForm.employeeId ? Number(processForm.employeeId) : null,
@@ -116,7 +114,7 @@ export default function PayrollPage() {
         payMonth: Number(processForm.payMonth),
       });
       setProcessModalOpen(false);
-      setNotice(`Processed payroll for ${res.data?.length || 0} employee(s).`);
+      showToast(`Processed payroll for ${res.data?.length || 0} employee(s).`);
       window.dispatchEvent(new Event('enterpriseone-notifications-updated'));
       loadPayroll();
     } catch (err) {
@@ -162,7 +160,7 @@ export default function PayrollPage() {
       setCompModalOpen(false);
       setCompEmpId(targetEmpId);
       setCompForm({ employeeId: '', componentName: '', componentType: 'ALLOWANCE', amount: '', percentage: false });
-      setNotice('Salary component saved.');
+      showToast('Salary component saved.');
       if (tab === 'components') {
         loadComponents(targetEmpId);
       }
@@ -228,7 +226,10 @@ export default function PayrollPage() {
           <button
             key={t.id}
             type="button"
-            onClick={() => setTab(t.id)}
+            onClick={() => {
+              setTab(t.id);
+              setPage(0);
+            }}
             className={`rounded-lg px-3.5 py-2 text-sm font-medium ${
               tab === t.id ? 'bg-brand-600 text-white' : 'bg-white text-slate-600 hover:bg-slate-100 dark:bg-slate-900 dark:text-slate-300'
             }`}
@@ -238,11 +239,6 @@ export default function PayrollPage() {
         ))}
       </div>
 
-      {notice && (
-        <div className="rounded-lg border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm text-emerald-800 dark:border-emerald-900 dark:bg-emerald-950/40 dark:text-emerald-200">
-          {notice}
-        </div>
-      )}
       {error && <ErrorAlert message={error} />}
 
       {tab === 'history' && (
