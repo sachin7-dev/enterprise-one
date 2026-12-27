@@ -83,6 +83,132 @@ enterprise-one/
 
 ---
 
+## Database Architecture & ER Diagram
+
+EnterpriseOne persists data across **26 normalized MySQL 8 tables** managed by Flyway ([V1__init_schema.sql](backend/src/main/resources/db/migration/V1__init_schema.sql) & [V2__seed_core_data.sql](backend/src/main/resources/db/migration/V2__seed_core_data.sql)).
+
+```mermaid
+erDiagram
+    users {
+        bigint id PK
+        varchar username UK
+        varchar email UK
+    }
+    roles {
+        bigint id PK
+        varchar name UK
+    }
+    departments {
+        bigint id PK
+        varchar code UK
+        varchar name UK
+        bigint manager_employee_id FK
+    }
+    designations {
+        bigint id PK
+        varchar code UK
+        varchar title UK
+    }
+    employees {
+        bigint id PK
+        varchar employee_code UK
+        bigint user_id FK
+        bigint department_id FK
+        bigint designation_id FK
+        decimal base_salary
+    }
+    attendance {
+        bigint id PK
+        bigint employee_id FK
+        date work_date
+        varchar status
+    }
+    leaves {
+        bigint id PK
+        bigint employee_id FK
+        varchar leave_type
+        varchar status
+    }
+    payroll {
+        bigint id PK
+        bigint employee_id FK
+        int pay_year
+        int pay_month
+        decimal net_salary
+    }
+    suppliers {
+        bigint id PK
+        varchar supplier_code UK
+        varchar name
+    }
+    products {
+        bigint id PK
+        varchar sku UK
+        bigint supplier_id FK
+        int stock_quantity
+        int reorder_level
+    }
+    purchase_orders {
+        bigint id PK
+        varchar po_number UK
+        bigint supplier_id FK
+        decimal total_amount
+        varchar status
+    }
+    projects {
+        bigint id PK
+        varchar project_code UK
+        bigint manager_employee_id FK
+        int progress_percent
+        varchar status
+    }
+    project_tasks {
+        bigint id PK
+        bigint project_id FK
+        bigint assignee_employee_id FK
+        varchar status
+    }
+    invoices {
+        bigint id PK
+        varchar invoice_number UK
+        bigint project_id FK
+        decimal total_amount
+        decimal paid_amount
+        varchar status
+    }
+    payments {
+        bigint id PK
+        bigint invoice_id FK
+        decimal amount
+        varchar payment_method
+    }
+
+    users }o--o{ roles : "assigned"
+    users |o--o| employees : "links login"
+    departments ||--o{ employees : "contains"
+    designations ||--o{ employees : "grades"
+    employees |o--o{ departments : "manages"
+    employees ||--o{ attendance : "logs daily"
+    employees ||--o{ leaves : "requests"
+    employees ||--o{ payroll : "receives"
+    suppliers |o--o{ products : "supplies"
+    suppliers ||--o{ purchase_orders : "fulfills"
+    purchase_orders }o--o{ products : "orders via PO items"
+    employees |o--o{ projects : "leads"
+    projects ||--o{ project_tasks : "contains"
+    employees |o--o{ project_tasks : "assigned to"
+    projects |o--o{ invoices : "bills"
+    invoices ||--o{ payments : "settled by"
+```
+
+> **Explore module-by-module detailed diagrams (all 26 tables, full column lists, composite PKs, audit & notification FKs):**
+> - [Domain 1: Security, Auth, Sessions & Telemetry](docs/DATABASE_SCHEMA.md#domain-1-security-authentication-sessions-and-telemetry) (`users`, `roles`, `user_roles`, `refresh_tokens`, `password_reset_tokens`, `notifications`, `audit_logs`)
+> - [Domain 2: Organization, HR, Attendance & Payroll](docs/DATABASE_SCHEMA.md#domain-2-organization-hr-attendance-and-payroll) (`departments`, `designations`, `employees`, `attendance`, `leaves`, `salary_components`, `payroll`)
+> - [Domain 3: Inventory, Suppliers & Procurement](docs/DATABASE_SCHEMA.md#domain-3-inventory-suppliers-and-procurement) (`suppliers`, `products`, `purchase_orders`, `purchase_order_items`, `inventory_transactions`)
+> - [Domain 4: Projects, Tasks, Invoicing & Finance](docs/DATABASE_SCHEMA.md#domain-4-projects-tasks-invoicing-and-finance) (`projects`, `project_members`, `project_tasks`, `invoices`, `invoice_items`, `payments`, `financial_transactions`)
+
+---
+
 ## Quick Start Guides
 
 ### Option 1: Docker Compose (Recommended for Full Stack)
@@ -164,47 +290,6 @@ npm run build
 - [Database Schema & ER Diagram](docs/DATABASE_SCHEMA.md)
 - [REST API & RBAC Reference](docs/API_REFERENCE.md)
 - [Docker & Compose Guide](docker/README.md)
-
-## Database ER Diagram (26 Normalized Tables)
-
-> Full column definitions, indexes, and constraints are documented in [docs/DATABASE_SCHEMA.md](docs/DATABASE_SCHEMA.md) and defined in [V1__init_schema.sql](backend/src/main/resources/db/migration/V1__init_schema.sql).
-
-```mermaid
-erDiagram
-    users ||--o{ user_roles : grants
-    roles ||--o{ user_roles : assigned_to
-    users ||--o{ refresh_tokens : holds
-    users ||--o{ password_reset_tokens : requests
-    users ||--o| employees : linked_profile
-    departments ||--o{ employees : contains
-    designations ||--o{ employees : assigns
-    employees ||--o{ departments : manages
-    employees ||--o{ attendance : logs
-    employees ||--o{ leaves : applies
-    employees ||--o{ leaves : approves
-    employees ||--o{ salary_components : configures
-    employees ||--o{ payroll : earns
-    users ||--o{ payroll : processes
-    suppliers ||--o{ products : supplies
-    suppliers ||--o{ purchase_orders : fulfills
-    users ||--o{ purchase_orders : creates
-    purchase_orders ||--o{ purchase_order_items : itemizes
-    products ||--o{ purchase_order_items : ordered_in
-    products ||--o{ inventory_transactions : tracks
-    users ||--o{ inventory_transactions : adjusts
-    employees ||--o{ projects : manages
-    projects ||--o{ project_members : staffs
-    employees ||--o{ project_members : joins
-    projects ||--o{ project_tasks : breaks_down
-    employees ||--o{ project_tasks : assigned_to
-    projects ||--o{ invoices : bills
-    invoices ||--o{ invoice_items : details
-    invoices ||--o{ payments : receives
-    users ||--o{ payments : records
-    users ||--o{ financial_transactions : records
-    users ||--o{ notifications : receives
-    users ||--o{ audit_logs : triggers
-```
 
 ## Implementation Checklist
 - [x] **Phase 1:** Project architecture, folder structure, backend & frontend base setup
