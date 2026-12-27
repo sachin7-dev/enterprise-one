@@ -129,6 +129,7 @@ export default function InventoryPage() {
         await inventoryApi.createProduct(payload);
       }
       setProductModalOpen(false);
+      window.dispatchEvent(new Event('enterpriseone-notifications-updated'));
       await Promise.all([loadTab(), loadReference()]);
     } catch (err) {
       setError(err.message);
@@ -147,6 +148,7 @@ export default function InventoryPage() {
         remarks: stockForm.remarks || null,
       });
       setStockTarget(null);
+      window.dispatchEvent(new Event('enterpriseone-notifications-updated'));
       await Promise.all([loadTab(), loadReference()]);
     } catch (err) {
       setError(err.message);
@@ -323,8 +325,10 @@ export default function InventoryPage() {
             }}
             searchPlaceholder="Search by SKU or product name..."
           >
-            <label className="inline-flex items-center gap-2 text-sm text-slate-700 dark:text-slate-300">
+            <label htmlFor="inventory-low-stock" className="inline-flex items-center gap-2 text-sm text-slate-700 dark:text-slate-300">
               <input
+                id="inventory-low-stock"
+                name="lowStockOnly"
                 type="checkbox"
                 checked={lowStockOnly}
                 onChange={(e) => {
@@ -373,6 +377,7 @@ export default function InventoryPage() {
                           </button>
                           <button
                             type="button"
+                            aria-label={`Edit product ${r.sku}`}
                             onClick={() => {
                               setEditingProduct(r);
                               setProductForm({
@@ -419,6 +424,7 @@ export default function InventoryPage() {
                     render: (r) => (
                       <button
                         type="button"
+                        aria-label={`Edit supplier ${r.name}`}
                         onClick={() => {
                           setEditingSupplier(r);
                           setSupplierForm({

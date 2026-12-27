@@ -286,6 +286,9 @@ export default function FinancePage() {
             searchPlaceholder="Search by invoice # or client..."
           >
             <select
+              id="invoice-status-filter"
+              name="invoiceStatus"
+              aria-label="Filter invoices by status"
               value={statusFilter}
               onChange={(e) => {
                 setStatusFilter(e.target.value);
@@ -338,7 +341,7 @@ export default function FinancePage() {
                           <CreditCard className="h-3 w-3" /> Pay
                         </button>
                         {Number(r.paidAmount) === 0 && (
-                          <button type="button" onClick={() => updateInvoiceStatus(r.id, 'CANCELLED')} title="Cancel Invoice" className="rounded p-1.5 text-rose-500 hover:bg-rose-50">
+                          <button type="button" aria-label={`Cancel invoice ${r.invoiceNumber}`} onClick={() => updateInvoiceStatus(r.id, 'CANCELLED')} title="Cancel Invoice" className="rounded p-1.5 text-rose-500 hover:bg-rose-50">
                             <XCircle className="h-3.5 w-3.5" />
                           </button>
                         )}
@@ -362,6 +365,9 @@ export default function FinancePage() {
         <div className="space-y-4">
           <SearchFilterBar>
             <select
+              id="tx-type-filter"
+              name="entryType"
+              aria-label="Filter transactions by type"
               value={entryTypeFilter}
               onChange={(e) => {
                 setEntryTypeFilter(e.target.value);

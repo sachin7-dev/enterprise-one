@@ -196,6 +196,7 @@ export default function ProjectsPage() {
     try {
       const res = await projectApi.triggerDeadlineReminders(3);
       setNotice(`Processed ${res.data?.remindersSent || 0} deadline reminder(s).`);
+      window.dispatchEvent(new Event('enterpriseone-notifications-updated'));
     } catch (err) {
       setError(err.message);
     }
@@ -248,6 +249,9 @@ export default function ProjectsPage() {
         searchPlaceholder="Search projects by code, name, or client..."
       >
         <select
+          id="project-status-filter"
+          name="projectStatus"
+          aria-label="Filter projects by status"
           value={statusFilter}
           onChange={(e) => {
             setStatusFilter(e.target.value);
@@ -296,6 +300,7 @@ export default function ProjectsPage() {
                   <>
                     <button
                       type="button"
+                      aria-label={`Edit project ${r.name}`}
                       onClick={() => {
                         setEditingProject(r);
                         setProjectForm({
@@ -316,6 +321,7 @@ export default function ProjectsPage() {
                     </button>
                     <button
                       type="button"
+                      aria-label={`Delete project ${r.name}`}
                       onClick={() => deleteProject(r.id)}
                       className="rounded p-1.5 text-slate-500 hover:bg-rose-50 hover:text-rose-600"
                     >
@@ -468,6 +474,7 @@ export default function ProjectsPage() {
                     </p>
                   </div>
                   <select
+                    aria-label={`Status for task ${t.title}`}
                     value={t.status}
                     onChange={(e) => changeTaskStatus(t.id, e.target.value)}
                     className="rounded-lg border border-slate-200 bg-white px-2.5 py-1 text-xs font-medium dark:border-slate-700 dark:bg-slate-800 dark:text-white"

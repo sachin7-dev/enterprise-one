@@ -45,6 +45,7 @@ export default function EmployeesPage() {
   const [employeesData, setEmployeesData] = useState({ items: [], page: 0, totalPages: 0, totalElements: 0 });
 
   const [query, setQuery] = useState('');
+  const [debouncedQuery, setDebouncedQuery] = useState('');
   const [deptFilter, setDeptFilter] = useState('');
   const [statusFilter, setStatusFilter] = useState('');
   const [page, setPage] = useState(0);
@@ -82,12 +83,19 @@ export default function EmployeesPage() {
     }
   }, []);
 
+  useEffect(() => {
+    const timer = setTimeout(() => {
+      setDebouncedQuery(query);
+    }, 250);
+    return () => clearTimeout(timer);
+  }, [query]);
+
   const loadEmployees = useCallback(async () => {
     setLoading(true);
     setError('');
     try {
       const res = await employeeApi.searchEmployees({
-        query: query.trim() || undefined,
+        query: debouncedQuery.trim() || undefined,
         departmentId: deptFilter || undefined,
         status: statusFilter || undefined,
         page,
@@ -99,7 +107,7 @@ export default function EmployeesPage() {
     } finally {
       setLoading(false);
     }
-  }, [query, deptFilter, statusFilter, page]);
+  }, [debouncedQuery, deptFilter, statusFilter, page]);
 
   useEffect(() => {
     loadReferenceData();
@@ -288,6 +296,7 @@ export default function EmployeesPage() {
                 <button
                   type="button"
                   onClick={() => openEditEmployee(r)}
+                  aria-label={`Edit employee ${r.fullName}`}
                   title="Edit employee"
                   className="rounded p-1.5 text-slate-500 hover:bg-slate-100 hover:text-brand-600 dark:hover:bg-slate-800"
                 >
@@ -300,6 +309,7 @@ export default function EmployeesPage() {
                       setResignTarget(r);
                       setResignDate(new Date().toISOString().slice(0, 10));
                     }}
+                    aria-label={`Record resignation for ${r.fullName}`}
                     title="Record resignation"
                     className="rounded p-1.5 text-slate-500 hover:bg-amber-50 hover:text-amber-600 dark:hover:bg-slate-800"
                   >
@@ -309,6 +319,7 @@ export default function EmployeesPage() {
                 <button
                   type="button"
                   onClick={() => handleDeleteEmployee(r)}
+                  aria-label={`Delete employee ${r.fullName}`}
                   title="Delete employee"
                   className="rounded p-1.5 text-slate-500 hover:bg-rose-50 hover:text-rose-600 dark:hover:bg-slate-800"
                 >
@@ -406,6 +417,9 @@ export default function EmployeesPage() {
             searchPlaceholder="Search by name, code, or email..."
           >
             <select
+              id="emp-department-filter"
+              name="departmentId"
+              aria-label="Filter employees by department"
               value={deptFilter}
               onChange={(e) => {
                 setDeptFilter(e.target.value);
@@ -420,6 +434,9 @@ export default function EmployeesPage() {
             </select>
 
             <select
+              id="emp-status-filter"
+              name="employmentStatus"
+              aria-label="Filter employees by status"
               value={statusFilter}
               onChange={(e) => {
                 setStatusFilter(e.target.value);
@@ -467,6 +484,7 @@ export default function EmployeesPage() {
                       <div className="flex gap-1.5">
                         <button
                           type="button"
+                          aria-label={`Edit department ${r.name}`}
                           onClick={() => {
                             setEditingDept(r);
                             setDeptForm({
@@ -484,6 +502,7 @@ export default function EmployeesPage() {
                         </button>
                         <button
                           type="button"
+                          aria-label={`Delete department ${r.name}`}
                           onClick={() => deleteDepartment(r.id)}
                           className="rounded p-1.5 text-slate-500 hover:bg-rose-50 hover:text-rose-600 dark:hover:bg-slate-800"
                         >
@@ -520,6 +539,7 @@ export default function EmployeesPage() {
                       <div className="flex gap-1.5">
                         <button
                           type="button"
+                          aria-label={`Edit designation ${r.title}`}
                           onClick={() => {
                             setEditingDesig(r);
                             setDesigForm({
@@ -537,6 +557,7 @@ export default function EmployeesPage() {
                         </button>
                         <button
                           type="button"
+                          aria-label={`Delete designation ${r.title}`}
                           onClick={() => deleteDesignation(r.id)}
                           className="rounded p-1.5 text-slate-500 hover:bg-rose-50 hover:text-rose-600 dark:hover:bg-slate-800"
                         >

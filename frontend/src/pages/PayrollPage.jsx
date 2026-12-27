@@ -14,7 +14,7 @@ import { useAuth } from '../context/AuthContext';
 import { formatCurrency, statusToVariant } from '../utils/formatters';
 
 export default function PayrollPage() {
-  const { hasAnyRole } = useAuth();
+  const { user, hasAnyRole } = useAuth();
   const canProcess = hasAnyRole('ADMIN', 'HR', 'FINANCE');
   const canMarkPaid = hasAnyRole('ADMIN', 'FINANCE');
 
@@ -49,9 +49,15 @@ export default function PayrollPage() {
   useEffect(() => {
     if (!canProcess) return;
     employeeApi.searchEmployees({ page: 0, size: 100 })
-      .then((res) => setEmployees(res.data?.items || []))
+      .then((res) => {
+        const items = res.data?.items || [];
+        setEmployees(items);
+        if (!user?.employeeId && items.length > 0) {
+          setCompEmpId((prev) => prev || String(items[0].id));
+        }
+      })
       .catch(() => {});
-  }, [canProcess]);
+  }, [canProcess, user?.employeeId]);
 
   const loadPayroll = useCallback(async () => {
     setLoading(true);
@@ -70,11 +76,16 @@ export default function PayrollPage() {
     }
   }, [statusFilter, page]);
 
-  const loadComponents = useCallback(async () => {
+  const loadComponents = useCallback(async (overrideEmpId) => {
+    const targetId = overrideEmpId !== undefined ? overrideEmpId : compEmpId;
+    if (!user?.employeeId && !targetId) {
+      setComponents([]);
+      return;
+    }
     setLoading(true);
     setError('');
     try {
-      const res = await payrollApi.listComponents(compEmpId ? Number(compEmpId) : undefined);
+      const res = await payrollApi.listComponents(targetId ? Number(targetId) : undefined);
       setComponents(res.data || []);
     } catch (err) {
       setComponents([]);
@@ -82,7 +93,7 @@ export default function PayrollPage() {
     } finally {
       setLoading(false);
     }
-  }, [compEmpId]);
+  }, [compEmpId, user?.employeeId]);
 
   useEffect(() => {
     if (tab === 'history') loadPayroll();
@@ -101,6 +112,7 @@ export default function PayrollPage() {
       });
       setProcessModalOpen(false);
       setNotice(`Processed payroll for ${res.data?.length || 0} employee(s).`);
+      window.dispatchEvent(new Event('enterpriseone-notifications-updated'));
       loadPayroll();
     } catch (err) {
       setError(err.message);
@@ -111,6 +123,7 @@ export default function PayrollPage() {
     setError('');
     try {
       await payrollApi.markPaid(id);
+      window.dispatchEvent(new Event('enterpriseone-notifications-updated'));
       loadPayroll();
     } catch (err) {
       setError(err.message);
@@ -138,10 +151,14 @@ export default function PayrollPage() {
         percentage: compForm.percentage,
         active: true,
       });
+      const targetEmpId = compForm.employeeId;
       setCompModalOpen(false);
-      setCompEmpId(compForm.employeeId);
+      setCompEmpId(targetEmpId);
       setCompForm({ employeeId: '', componentName: '', componentType: 'ALLOWANCE', amount: '', percentage: false });
-      loadComponents();
+      setNotice('Salary component saved.');
+      if (tab === 'components') {
+        loadComponents(targetEmpId);
+      }
     } catch (err) {
       setError(err.message);
     }
@@ -218,6 +235,9 @@ export default function PayrollPage() {
         <div className="space-y-4">
           <SearchFilterBar>
             <select
+              id="payroll-status-filter"
+              name="payrollStatus"
+              aria-label="Filter payroll by status"
               value={statusFilter}
               onChange={(e) => {
                 setStatusFilter(e.target.value);
@@ -232,13 +252,22 @@ export default function PayrollPage() {
           </SearchFilterBar>
 
           <DataTable
+            compact
             columns={[
-              { key: 'employeeCode', label: 'Emp ID' },
-              { key: 'employeeName', label: 'Employee' },
+              {
+                key: 'employeeName',
+                label: 'Employee',
+                render: (r) => (
+                  <div>
+                    <div className="font-medium text-slate-900 dark:text-white">{r.employeeName}</div>
+                    <div className="text-[11px] text-slate-500">{r.employeeCode}</div>
+                  </div>
+                ),
+              },
               { key: 'period', label: 'Period', render: (r) => `${r.payYear}-${String(r.payMonth).padStart(2, '0')}` },
               { key: 'basicSalary', label: 'Basic', render: (r) => formatCurrency(r.basicSalary) },
-              { key: 'totalAllowances', label: 'Allowances', render: (r) => formatCurrency(r.totalAllowances) },
-              { key: 'totalDeductions', label: 'Deductions', render: (r) => formatCurrency(r.totalDeductions) },
+              { key: 'totalAllowances', label: 'Allow.', render: (r) => formatCurrency(r.totalAllowances) },
+              { key: 'totalDeductions', label: 'Deduct.', render: (r) => formatCurrency(r.totalDeductions) },
               { key: 'taxAmount', label: 'Tax', render: (r) => formatCurrency(r.taxAmount) },
               { key: 'netSalary', label: 'Net Pay', render: (r) => <strong>{formatCurrency(r.netSalary)}</strong> },
               { key: 'status', label: 'Status', render: (r) => <StatusBadge label={r.status} variant={statusToVariant(r.status)} /> },
@@ -249,6 +278,7 @@ export default function PayrollPage() {
                   <div className="flex items-center gap-1.5">
                     <button
                       type="button"
+                      aria-label={`Download payslip PDF for ${r.employeeName}`}
                       onClick={() => handleDownloadPayslip(r.id)}
                       className="inline-flex items-center gap-1 rounded border border-slate-200 px-2 py-1 text-xs font-medium hover:bg-slate-100 dark:border-slate-700"
                     >
@@ -257,6 +287,7 @@ export default function PayrollPage() {
                     {canMarkPaid && r.status === 'PROCESSED' && (
                       <button
                         type="button"
+                        aria-label={`Mark payroll paid for ${r.employeeName}`}
                         onClick={() => handleMarkPaid(r.id)}
                         className="inline-flex items-center gap-1 rounded bg-emerald-50 px-2 py-1 text-xs font-medium text-emerald-700 hover:bg-emerald-100 dark:bg-emerald-950/60 dark:text-emerald-300"
                       >
@@ -310,7 +341,7 @@ export default function PayrollPage() {
                       key: 'actions',
                       label: 'Actions',
                       render: (r) => (
-                        <button type="button" onClick={() => handleDeactivateComponent(r.id)} className="rounded p-1.5 text-slate-500 hover:bg-rose-50 hover:text-rose-600">
+                        <button type="button" aria-label={`Deactivate ${r.componentName}`} onClick={() => handleDeactivateComponent(r.id)} className="rounded p-1.5 text-slate-500 hover:bg-rose-50 hover:text-rose-600">
                           <Trash2 className="h-4 w-4" />
                         </button>
                       ),

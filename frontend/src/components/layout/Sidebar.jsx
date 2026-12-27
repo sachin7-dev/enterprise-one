@@ -109,10 +109,10 @@ export default function Sidebar({ isOpen, onClose, unreadCount = 0 }) {
         </nav>
 
         <div className="border-t border-slate-200 p-4 dark:border-slate-800">
-          <p className="truncate text-xs font-semibold text-slate-800 dark:text-slate-200">
+          <p className="truncate text-xs font-semibold text-slate-800 dark:text-slate-100">
             {user?.username || 'Signed In'}
           </p>
-          <p className="mt-0.5 truncate text-[11px] text-slate-500 dark:text-slate-400">
+          <p className="mt-0.5 truncate text-[11px] font-medium text-slate-500 dark:text-slate-300">
             {(user?.roles || []).map((r) => r.replace('ROLE_', '')).join(', ')}
           </p>
         </div>

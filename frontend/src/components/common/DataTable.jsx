@@ -10,8 +10,11 @@ export default function DataTable({
   totalPages = 0,
   totalElements = 0,
   onPageChange,
+  compact = false,
   keyExtractor = (row) => row.id,
 }) {
+  const cellPad = compact ? 'px-3 py-2.5 text-xs' : 'px-4 py-3';
+  const headPad = compact ? 'px-3 py-2.5' : 'px-4 py-3';
   return (
     <div className="overflow-hidden rounded-xl border border-slate-200 bg-white shadow-sm dark:border-slate-800 dark:bg-slate-900">
       <div className="overflow-x-auto">
@@ -22,7 +25,7 @@ export default function DataTable({
                 <th
                   key={col.key}
                   scope="col"
-                  className={`px-4 py-3 text-left text-xs font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400 ${
+                  className={`${headPad} text-left text-xs font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400 ${
                     col.className || ''
                   }`}
                 >
@@ -58,7 +61,7 @@ export default function DataTable({
                   {columns.map((col) => (
                     <td
                       key={col.key}
-                      className={`whitespace-nowrap px-4 py-3 text-slate-700 dark:text-slate-200 ${
+                      className={`whitespace-nowrap ${cellPad} text-slate-700 dark:text-slate-200 ${
                         col.cellClassName || ''
                       }`}
                     >
@@ -73,10 +76,13 @@ export default function DataTable({
 
       {onPageChange && (
         <div className="flex flex-wrap items-center justify-between gap-3 border-t border-slate-200 px-4 py-3 text-xs text-slate-600 dark:border-slate-800 dark:text-slate-400">
-          <span>
-            Showing page <strong>{totalPages === 0 ? 0 : page + 1}</strong> of{' '}
-            <strong>{totalPages}</strong> ({totalElements} total)
-          </span>
+          {totalElements === 0 ? (
+            <span>0 records</span>
+          ) : (
+            <span>
+              Showing page <strong>{page + 1}</strong> of <strong>{totalPages}</strong> ({totalElements} total)
+            </span>
+          )}
           <div className="flex items-center gap-2">
             <button
               type="button"

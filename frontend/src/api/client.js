@@ -30,9 +30,65 @@ const apiClient = axios.create({
 
 let refreshPromise = null;
 
-apiClient.interceptors.request.use((config) => {
+function isTokenExpiringSoon(token) {
+  try {
+    const parts = token.split('.');
+    if (parts.length !== 3) return false;
+    const base64 = parts[1].replace(/-/g, '+').replace(/_/g, '/');
+    const payload = JSON.parse(atob(base64));
+    return typeof payload.exp === 'number' && payload.exp * 1000 - Date.now() < 30_000;
+  } catch {
+    return false;
+  }
+}
+
+async function refreshAccessToken() {
   const auth = getStoredAuth();
+  if (!auth?.refreshToken) {
+    throw new Error('No refresh token available');
+  }
+  if (!refreshPromise) {
+    refreshPromise = axios
+      .post(`${baseURL}/auth/refresh`, { refreshToken: auth.refreshToken })
+      .then((res) => {
+        const payload = res.data?.data;
+        if (payload?.accessToken) {
+          setStoredAuth({
+            accessToken: payload.accessToken,
+            refreshToken: payload.refreshToken,
+            user: payload.user,
+          });
+          window.dispatchEvent(new Event('enterpriseone-auth-updated'));
+          return payload.accessToken;
+        }
+        throw new Error('Token refresh failed');
+      })
+      .finally(() => {
+        refreshPromise = null;
+      });
+  }
+  return refreshPromise;
+}
+
+apiClient.interceptors.request.use(async (config) => {
+  const auth = getStoredAuth();
+  const isAuthEndpoint =
+    config.url?.includes('/auth/login') ||
+    config.url?.includes('/auth/register') ||
+    config.url?.includes('/auth/refresh');
+
   if (auth?.accessToken) {
+    if (!isAuthEndpoint && auth.refreshToken && isTokenExpiringSoon(auth.accessToken)) {
+      try {
+        const freshToken = await refreshAccessToken();
+        config.headers.Authorization = `Bearer ${freshToken}`;
+        return config;
+      } catch {
+        setStoredAuth(null);
+        window.dispatchEvent(new Event('enterpriseone-auth-expired'));
+        return config;
+      }
+    }
     config.headers.Authorization = `Bearer ${auth.accessToken}`;
   }
   return config;
@@ -56,28 +112,7 @@ apiClient.interceptors.response.use(
       if (auth?.refreshToken) {
         originalRequest._retry = true;
         try {
-          if (!refreshPromise) {
-            refreshPromise = axios
-              .post(`${baseURL}/auth/refresh`, { refreshToken: auth.refreshToken })
-              .then((res) => {
-                const payload = res.data?.data;
-                if (payload?.accessToken) {
-                  setStoredAuth({
-                    accessToken: payload.accessToken,
-                    refreshToken: payload.refreshToken,
-                    user: payload.user,
-                  });
-                  window.dispatchEvent(new Event('enterpriseone-auth-updated'));
-                  return payload.accessToken;
-                }
-                throw new Error('Token refresh failed');
-              })
-              .finally(() => {
-                refreshPromise = null;
-              });
-          }
-
-          const newToken = await refreshPromise;
+          const newToken = await refreshAccessToken();
           originalRequest.headers.Authorization = `Bearer ${newToken}`;
           return apiClient(originalRequest);
         } catch {

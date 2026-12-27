@@ -14,7 +14,7 @@ import { useAuth } from '../context/AuthContext';
 import { formatTimestamp, statusToVariant } from '../utils/formatters';
 
 export default function AttendancePage() {
-  const { hasAnyRole } = useAuth();
+  const { user, hasAnyRole } = useAuth();
   const canReview = hasAnyRole('ADMIN', 'HR', 'MANAGER');
   const canManualRecord = hasAnyRole('ADMIN', 'HR');
 
@@ -54,9 +54,15 @@ export default function AttendancePage() {
   useEffect(() => {
     if (!canReview) return;
     employeeApi.searchEmployees({ page: 0, size: 100 })
-      .then((res) => setEmployees(res.data?.items || []))
+      .then((res) => {
+        const items = res.data?.items || [];
+        setEmployees(items);
+        if (!user?.employeeId && items.length > 0) {
+          setSummaryParams((prev) => (prev.employeeId ? prev : { ...prev, employeeId: String(items[0].id) }));
+        }
+      })
       .catch(() => {});
-  }, [canReview]);
+  }, [canReview, user?.employeeId]);
 
   const loadAttendance = useCallback(async () => {
     setLoading(true);
@@ -94,6 +100,10 @@ export default function AttendancePage() {
   }, [leaveStatusFilter, page]);
 
   const loadSummary = useCallback(async () => {
+    if (!user?.employeeId && !summaryParams.employeeId) {
+      setSummary(null);
+      return;
+    }
     setLoading(true);
     setError('');
     try {
@@ -109,7 +119,7 @@ export default function AttendancePage() {
     } finally {
       setLoading(false);
     }
-  }, [summaryParams]);
+  }, [summaryParams, user?.employeeId]);
 
   useEffect(() => {
     if (tab === 'attendance') loadAttendance();
@@ -261,6 +271,9 @@ export default function AttendancePage() {
           <SearchFilterBar>
             {canReview && (
               <select
+                id="att-employee-filter"
+                name="employeeId"
+                aria-label="Filter attendance by employee"
                 value={employeeFilter}
                 onChange={(e) => {
                   setEmployeeFilter(e.target.value);
@@ -275,6 +288,9 @@ export default function AttendancePage() {
               </select>
             )}
             <select
+              id="att-status-filter"
+              name="status"
+              aria-label="Filter attendance by status"
               value={statusFilter}
               onChange={(e) => {
                 setStatusFilter(e.target.value);
@@ -315,6 +331,9 @@ export default function AttendancePage() {
         <div className="space-y-4">
           <SearchFilterBar>
             <select
+              id="leave-status-filter"
+              name="leaveStatus"
+              aria-label="Filter leaves by status"
               value={leaveStatusFilter}
               onChange={(e) => {
                 setLeaveStatusFilter(e.target.value);

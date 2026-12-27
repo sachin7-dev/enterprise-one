@@ -206,39 +206,44 @@ export default function SecurityPage() {
       {error && <ErrorAlert message={error} />}
 
       {tab === 'account' && (
-        <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
-          <Card title="Change Password" subtitle="Revokes other active refresh sessions on update">
-            <form onSubmit={handleChangePassword} className="space-y-4">
-              <TextField label="Current Password" type="password" required value={pwdForm.currentPassword} onChange={(e) => setPwdForm({ ...pwdForm, currentPassword: e.target.value })} />
-              <TextField label="New Password" type="password" required value={pwdForm.newPassword} onChange={(e) => setPwdForm({ ...pwdForm, newPassword: e.target.value })} />
-              <TextField label="Confirm New Password" type="password" required value={pwdForm.confirmPassword} onChange={(e) => setPwdForm({ ...pwdForm, confirmPassword: e.target.value })} />
-              <button type="submit" className="inline-flex items-center gap-1.5 rounded-lg bg-brand-600 px-4 py-2 text-sm font-medium text-white hover:bg-brand-700">
-                <KeyRound className="h-4 w-4" /> Update Password
-              </button>
-            </form>
-          </Card>
+        <div className="grid grid-cols-1 gap-6 lg:grid-cols-12">
+          <div className="lg:col-span-5">
+            <Card title="Change Password" subtitle="Revokes other active refresh sessions on update">
+              <form onSubmit={handleChangePassword} className="space-y-4">
+                <TextField label="Current Password" type="password" required value={pwdForm.currentPassword} onChange={(e) => setPwdForm({ ...pwdForm, currentPassword: e.target.value })} />
+                <TextField label="New Password" type="password" required value={pwdForm.newPassword} onChange={(e) => setPwdForm({ ...pwdForm, newPassword: e.target.value })} />
+                <TextField label="Confirm New Password" type="password" required value={pwdForm.confirmPassword} onChange={(e) => setPwdForm({ ...pwdForm, confirmPassword: e.target.value })} />
+                <button type="submit" className="inline-flex items-center gap-1.5 rounded-lg bg-brand-600 px-4 py-2 text-sm font-medium text-white hover:bg-brand-700">
+                  <KeyRound className="h-4 w-4" /> Update Password
+                </button>
+              </form>
+            </Card>
+          </div>
 
-          <Card title="Active Sessions" subtitle="Authenticated refresh tokens bound to your account">
-            <DataTable
-              columns={[
-                { key: 'deviceInfo', label: 'Client', cellClassName: 'max-w-[160px] truncate' },
-                { key: 'ipAddress', label: 'IP' },
-                { key: 'expiresAt', label: 'Expires', render: (r) => formatTimestamp(r.expiresAt) },
-                {
-                  key: 'actions',
-                  label: 'Revoke',
-                  render: (r) => (
-                    <button type="button" onClick={() => revokeSession(r.id)} className="rounded p-1.5 text-rose-500 hover:bg-rose-50">
-                      <Trash2 className="h-4 w-4" />
-                    </button>
-                  ),
-                },
-              ]}
-              rows={sessions}
-              loading={loading}
-              emptyMessage="No active sessions."
-            />
-          </Card>
+          <div className="lg:col-span-7">
+            <Card title="Active Sessions" subtitle="Authenticated refresh tokens bound to your account">
+              <DataTable
+                compact
+                columns={[
+                  { key: 'deviceInfo', label: 'Client', cellClassName: 'max-w-[140px] truncate' },
+                  { key: 'ipAddress', label: 'IP' },
+                  { key: 'expiresAt', label: 'Expires', cellClassName: 'whitespace-normal text-xs', render: (r) => formatTimestamp(r.expiresAt) },
+                  {
+                    key: 'actions',
+                    label: 'Revoke',
+                    render: (r) => (
+                      <button type="button" aria-label={`Revoke session ${r.id}`} onClick={() => revokeSession(r.id)} className="rounded p-1.5 text-rose-500 hover:bg-rose-50">
+                        <Trash2 className="h-4 w-4" />
+                      </button>
+                    ),
+                  },
+                ]}
+                rows={sessions}
+                loading={loading}
+                emptyMessage="No active sessions."
+              />
+            </Card>
+          </div>
         </div>
       )}
 

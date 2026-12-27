@@ -63,6 +63,9 @@ export default function AnalyticsPage() {
         actions={
           <div className="flex items-center gap-2">
             <select
+              id="analytics-months"
+              name="months"
+              aria-label="Analytics timeframe"
               value={months}
               onChange={(e) => setMonths(Number(e.target.value))}
               className="rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm dark:border-slate-700 dark:bg-slate-800 dark:text-white"
@@ -158,15 +161,15 @@ export default function AnalyticsPage() {
           >
             <div className="h-80 w-full">
               <ResponsiveContainer width="100%" height="100%" minWidth={0}>
-                <BarChart data={data.financialTrend}>
+                <BarChart data={data.financialTrend} margin={{ top: 10, right: 20, left: 4, bottom: 16 }}>
                   <CartesianGrid strokeDasharray="3 3" stroke="#94a3b8" strokeOpacity={0.25} />
-                  <XAxis dataKey="month" tick={{ fontSize: 12 }} />
+                  <XAxis dataKey="month" tick={{ fontSize: 12 }} tickMargin={8} />
                   <YAxis tick={{ fontSize: 12 }} />
                   <Tooltip formatter={(val) => formatCurrency(val)} />
-                  <Legend />
-                  <Bar dataKey="income" name="Income" fill="#10b981" radius={[4, 4, 0, 0]} />
-                  <Bar dataKey="expenses" name="Expenses" fill="#ef4444" radius={[4, 4, 0, 0]} />
-                  <Bar dataKey="payroll" name="Payroll" fill="#2563eb" radius={[4, 4, 0, 0]} />
+                  <Legend wrapperStyle={{ paddingTop: '12px' }} />
+                  <Bar dataKey="income" name="Income" fill="#10b981" radius={[4, 4, 0, 0]} isAnimationActive={false} />
+                  <Bar dataKey="expenses" name="Expenses" fill="#ef4444" radius={[4, 4, 0, 0]} isAnimationActive={false} />
+                  <Bar dataKey="payroll" name="Payroll" fill="#2563eb" radius={[4, 4, 0, 0]} isAnimationActive={false} />
                 </BarChart>
               </ResponsiveContainer>
             </div>
@@ -179,12 +182,12 @@ export default function AnalyticsPage() {
               ) : (
                 <div className="h-72 w-full">
                   <ResponsiveContainer width="100%" height="100%" minWidth={0}>
-                    <BarChart data={data.departmentHeadcount}>
+                    <BarChart data={data.departmentHeadcount} margin={{ top: 10, right: 16, left: 0, bottom: 12 }}>
                       <CartesianGrid strokeDasharray="3 3" stroke="#94a3b8" strokeOpacity={0.25} />
-                      <XAxis dataKey="name" tick={{ fontSize: 12 }} />
+                      <XAxis dataKey="name" tick={{ fontSize: 12 }} tickMargin={8} />
                       <YAxis allowDecimals={false} tick={{ fontSize: 12 }} />
                       <Tooltip />
-                      <Bar dataKey="count" name="Employees" fill="#2563eb" radius={[4, 4, 0, 0]} />
+                      <Bar dataKey="count" name="Employees" fill="#2563eb" radius={[4, 4, 0, 0]} isAnimationActive={false} />
                     </BarChart>
                   </ResponsiveContainer>
                 </div>
@@ -207,6 +210,7 @@ export default function AnalyticsPage() {
                         innerRadius={55}
                         outerRadius={95}
                         paddingAngle={3}
+                        isAnimationActive={false}
                       >
                         {data.projectStatusBreakdown.map((entry, idx) => (
                           <Cell key={entry.name} fill={PIE_COLORS[idx % PIE_COLORS.length]} />

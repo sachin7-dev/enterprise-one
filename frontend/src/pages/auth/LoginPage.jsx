@@ -68,6 +68,8 @@ export default function LoginPage() {
 
         <form onSubmit={handleSubmit} className="mt-6 space-y-4">
           <TextField
+            id="login-username"
+            name="usernameOrEmail"
             label="Username or Email"
             required
             autoComplete="username"
@@ -78,7 +80,7 @@ export default function LoginPage() {
 
           <div>
             <div className="mb-1.5 flex items-center justify-between">
-              <label className="block text-xs font-medium text-slate-700 dark:text-slate-300">
+              <label htmlFor="login-password" className="block text-xs font-medium text-slate-700 dark:text-slate-300">
                 Password <span className="text-rose-500">*</span>
               </label>
               <Link
@@ -90,6 +92,8 @@ export default function LoginPage() {
             </div>
             <div className="relative">
               <input
+                id="login-password"
+                name="password"
                 type={showPassword ? 'text' : 'password'}
                 required
                 autoComplete="current-password"
